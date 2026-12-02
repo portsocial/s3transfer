@@ -2,6 +2,7 @@ library;
 
 export 'src/authorization.dart';
 export 'src/cancellation.dart';
+export 'src/client.dart';
 export 'src/destination.dart';
 export 'src/errors.dart';
 export 'src/handle.dart';

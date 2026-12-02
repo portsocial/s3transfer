@@ -141,6 +141,7 @@ final class DartHttpTransferTransport implements TransferTransport {
         etag: headers['etag'],
       );
     } on S3TransferException {
+      deadline.finish();
       rethrow;
     } catch (error, stackTrace) {
       throw _mapTransportError(error, stackTrace, deadline);
@@ -180,6 +181,7 @@ final class DartHttpTransferTransport implements TransferTransport {
         contentLength: response.contentLength,
       );
     } on S3TransferException {
+      deadline.finish();
       rethrow;
     } catch (error, stackTrace) {
       deadline.finish();
@@ -282,6 +284,19 @@ final class DartHttpTransferTransport implements TransferTransport {
         deadline.finish();
       }
     } catch (error, stackTrace) {
+      if (!finishOnDone &&
+          !deadline.expired &&
+          error is! S3TransferException &&
+          error is! http.RequestAbortedException) {
+        Error.throwWithStackTrace(
+          S3TransferSourceException(
+            'could not read transfer source',
+            cause: error.runtimeType.toString(),
+            stackTrace: stackTrace,
+          ),
+          stackTrace,
+        );
+      }
       Error.throwWithStackTrace(
         _mapTransportError(error, stackTrace, deadline),
         stackTrace,
