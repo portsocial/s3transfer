@@ -8,7 +8,7 @@
 - [x] Verified `flutter doctor -v`: no issues; Android SDK 36, accepted Android licenses, Chrome 158, and Linux desktop support are available.
 - [x] Verified the desired `s3_transfer` and `s3_transfer_flutter` package names currently return 404 from pub.dev and appear available. No package was published or reserved.
 - [x] Validated current official platform and dependency documentation. The resulting capability constraints and verification spikes are recorded in `docs/feasibility.md`.
-- [ ] Implement and verify the architecture/contracts foundation.
+- [ ] Implement and verify the architecture/contracts foundation. The public Dart, backend authorization, state-machine, resource, progress, and retry boundaries are documented in `docs/`.
 - [ ] Implement and verify the Go reference backend and S3 provider integration harness.
 - [ ] Implement and verify the pure Dart transfer core and encryption interoperability.
 - [ ] Implement and verify JavaScript and WebAssembly browser execution.
