@@ -1,8 +1,7 @@
-/// Support for doing something awesome.
-///
-/// More dartdocs go here.
 library;
 
-export 'src/s3_transfer_base.dart';
-
-// TODO: Export any libraries intended for clients of this package.
+export 'src/destination.dart';
+export 'src/errors.dart';
+export 'src/handle.dart';
+export 'src/models.dart';
+export 'src/source.dart';

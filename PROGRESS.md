@@ -16,6 +16,7 @@
 - [x] Implemented the Go reference gRPC and gRPC-Web authorization server with TLS/default-secure transport, exact origin policy, target-specific authorization, versioned/transfer-scoped key activation, size-bounded multipart coordination, durable lifecycle interfaces, and native gRPC verification.
 - [x] Completed the Go backend checkpoint with real gRPC authorization plus encrypted 50 KiB single PUT and 32 MiB multipart transfers, list/complete/download/decrypt, on both RustFS and LocalStack.
 - [x] Hardened backend lifecycle state so completion and abort claim disjoint atomic transitions, idempotency verifies existing ownership, and pending keys cannot shadow committed object versions.
+- [x] Replaced the pure Dart scaffold with public transfer/error/progress/result types plus replayable and one-shot sources, backpressured memory destinations, and lifecycle handle contracts; package analysis and focused tests pass.
 - [x] Added a canonical deterministic integration fixture manifest and a streaming Go fixture generator covering empty, 50 KiB, 5 MiB, boundary-plus-one, and 32 MiB files with verified SHA-256 values.
 - [x] Added and adversarially reviewed transport-independent Go protocol validation for opaque signed requests, HTTPS/loopback policy, header credential injection, encryption authorization expiry, limits, and multipart manifests.
 - [x] Established reproducible Buf generation for Go and Dart, pinned generation plugins, and shared `mise` format/analyze/test verification tasks. Generated bindings compile on both runtimes.

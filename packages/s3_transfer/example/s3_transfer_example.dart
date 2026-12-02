@@ -1,6 +1,6 @@
 import 'package:s3_transfer/s3_transfer.dart';
 
 void main() {
-  var awesome = Awesome();
-  print('awesome: ${awesome.isAwesome}');
+  final source = TransferSource.bytes([1, 2, 3]);
+  print('transfer bytes: ${source.length}');
 }
