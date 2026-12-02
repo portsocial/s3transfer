@@ -1,0 +1,407 @@
+// Transfer authorization protocol for direct S3-compatible object transfers.
+syntax = "proto3";
+
+package s3transfer.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/portsocial/s3transfer/go/gen/s3transfer/v1;transferpb";
+
+// TransferService authorizes and coordinates direct object-storage transfers.
+//
+// File contents never pass through these unary RPCs.
+service TransferService {
+  // InitializeTransfer authorizes a single PUT or multipart upload.
+  rpc InitializeTransfer(InitializeTransferRequest) returns (InitializeTransferResponse);
+
+  // PresignParts generates a bounded batch of multipart part capabilities.
+  rpc PresignParts(PresignPartsRequest) returns (PresignPartsResponse);
+
+  // ListParts resolves which parts were durably accepted.
+  rpc ListParts(ListPartsRequest) returns (ListPartsResponse);
+
+  // CompleteTransfer commits an ordered multipart part manifest.
+  rpc CompleteTransfer(CompleteTransferRequest) returns (CompleteTransferResponse);
+
+  // AbortTransfer idempotently abandons multipart state.
+  rpc AbortTransfer(AbortTransferRequest) returns (AbortTransferResponse);
+
+  // RenewAuthorization replaces expired capabilities without changing the
+  // logical transfer.
+  rpc RenewAuthorization(RenewAuthorizationRequest) returns (RenewAuthorizationResponse);
+
+  // AuthorizeDownload authorizes a direct object-storage GET.
+  rpc AuthorizeDownload(AuthorizeDownloadRequest) returns (AuthorizeDownloadResponse);
+}
+
+// TransferStrategy is the backend-selected object upload mechanism.
+enum TransferStrategy {
+  // No transfer strategy was selected.
+  TRANSFER_STRATEGY_UNSPECIFIED = 0;
+  // One presigned PUT request.
+  TRANSFER_STRATEGY_SINGLE_PUT = 1;
+  // S3 multipart upload.
+  TRANSFER_STRATEGY_MULTIPART = 2;
+}
+
+// EncryptionAlgorithm identifies a supported object encryption envelope.
+enum EncryptionAlgorithm {
+  // No encryption algorithm was selected.
+  ENCRYPTION_ALGORITHM_UNSPECIFIED = 0;
+  // Store the object without client-side encryption.
+  ENCRYPTION_ALGORITHM_NONE = 1;
+  // S3 Transfer Encryption Format V1 using AES-256-GCM.
+  ENCRYPTION_ALGORITHM_AES_256_GCM = 2;
+}
+
+// HttpMethod is the method required by an opaque presigned capability.
+enum HttpMethod {
+  // No HTTP method was selected.
+  HTTP_METHOD_UNSPECIFIED = 0;
+  // HTTP GET.
+  HTTP_METHOD_GET = 1;
+  // HTTP PUT.
+  HTTP_METHOD_PUT = 2;
+}
+
+// RenewalTarget selects which expired capability should be replaced.
+enum RenewalTarget {
+  // No renewal target was selected.
+  RENEWAL_TARGET_UNSPECIFIED = 0;
+  // The single-PUT capability.
+  RENEWAL_TARGET_SINGLE_PUT = 1;
+  // One or more multipart part capabilities.
+  RENEWAL_TARGET_MULTIPART_PARTS = 2;
+  // The presigned download capability.
+  RENEWAL_TARGET_DOWNLOAD = 3;
+}
+
+// HttpHeader is an exact header required by the presigned request signature.
+message HttpHeader {
+  // Case-insensitive HTTP field name.
+  string name = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 256,
+    (buf.validate.field).string.pattern = "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
+  ];
+  // Exact signed header value. Values are not logged.
+  string value = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 8192,
+    (buf.validate.field).string.well_known_regex = KNOWN_REGEX_HTTP_HEADER_VALUE
+  ];
+}
+
+// SignedRequest is opaque object-storage authorization.
+message SignedRequest {
+  // Presigned URL. Clients must not rewrite it.
+  string url = 1 [
+    (buf.validate.field).string.uri = true,
+    (buf.validate.field).string.max_len = 16384
+  ];
+  // Required request method.
+  HttpMethod method = 2 [
+    (buf.validate.field).enum.defined_only = true,
+    (buf.validate.field).enum.not_in = 0
+  ];
+  // Exact headers required by the signature.
+  repeated HttpHeader headers = 3 [(buf.validate.field).repeated.max_items = 64];
+  // Time after which this authorization must not be used.
+  google.protobuf.Timestamp expires_at = 4 [(buf.validate.field).required = true];
+}
+
+// EncryptionAuthorization binds a transfer to the encrypted-container
+// parameters. The key is sensitive and must not be logged or persisted.
+message EncryptionAuthorization {
+  // Envelope algorithm.
+  EncryptionAlgorithm algorithm = 1 [
+    (buf.validate.field).enum.defined_only = true,
+    (buf.validate.field).enum.not_in = 0
+  ];
+  // Object data key. Exactly 32 bytes for AES-256-GCM.
+  bytes key = 2 [(buf.validate.field).bytes.len = 32];
+  // Immutable 16-byte encryption context ID.
+  bytes context_id = 3 [(buf.validate.field).bytes.len = 16];
+  // Plaintext bytes per encryption frame.
+  uint32 chunk_size = 4 [
+    (buf.validate.field).uint32.gte = 1,
+    (buf.validate.field).uint32.lte = 1048576
+  ];
+}
+
+// InitializeTransferRequest describes one upload intent.
+message InitializeTransferRequest {
+  // Stable caller intent identifier used for deduplication.
+  string client_transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Opaque application object identifier.
+  string object_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 1024
+  ];
+  // Exact plaintext length when known. Absence means unknown length.
+  optional uint64 plaintext_size = 3;
+  // Preferred MIME type if it participates in authorization.
+  string content_type = 4 [(buf.validate.field).string.max_bytes = 1024];
+  // Requested encryption mode.
+  EncryptionAlgorithm encryption_algorithm = 5 [
+    (buf.validate.field).enum.defined_only = true,
+    (buf.validate.field).enum.not_in = 0
+  ];
+  // Preferred logical multipart part size. Zero permits backend defaults.
+  uint64 preferred_part_size = 6;
+  // Maximum multipart part count. Zero permits backend defaults.
+  uint32 maximum_part_count = 7 [(buf.validate.field).uint32.lte = 10000];
+}
+
+// UploadPartAuthorization signs exactly one multipart part number.
+message UploadPartAuthorization {
+  // S3 one-based part number.
+  uint32 part_number = 1 [
+    (buf.validate.field).uint32.gte = 1,
+    (buf.validate.field).uint32.lte = 10000
+  ];
+  // Opaque presigned part PUT.
+  SignedRequest request = 2 [(buf.validate.field).required = true];
+}
+
+// SinglePutAuthorization authorizes one complete object PUT.
+message SinglePutAuthorization {
+  // Opaque presigned PUT.
+  SignedRequest request = 1 [(buf.validate.field).required = true];
+}
+
+// MultipartAuthorization describes backend-created multipart state.
+message MultipartAuthorization {
+  // Opaque provider multipart upload identifier.
+  string upload_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2048
+  ];
+  // Exact required plaintext/ciphertext part size chosen by the backend.
+  uint64 part_size = 2 [(buf.validate.field).uint64.gte = 5242880];
+  // Maximum S3 part count permitted for this upload.
+  uint32 maximum_part_count = 3 [
+    (buf.validate.field).uint32.gte = 1,
+    (buf.validate.field).uint32.lte = 10000
+  ];
+  // Initial bounded set of signed part capabilities.
+  repeated UploadPartAuthorization initial_parts = 4 [(buf.validate.field).repeated.max_items = 1000];
+}
+
+// InitializeTransferResponse contains the selected upload strategy.
+message InitializeTransferResponse {
+  // Server-owned transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Authorized opaque object identifier.
+  string object_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 1024
+  ];
+  // Selected upload strategy.
+  TransferStrategy strategy = 3 [
+    (buf.validate.field).enum.defined_only = true,
+    (buf.validate.field).enum.not_in = 0
+  ];
+  // Exactly one strategy-specific authorization.
+  oneof authorization {
+    // Single PUT authorization.
+    SinglePutAuthorization single_put = 4;
+    // Multipart upload authorization.
+    MultipartAuthorization multipart = 5;
+  }
+  option (buf.validate.message).oneof = {
+    fields: [
+      "single_put",
+      "multipart"
+    ]
+    required: true
+  };
+  // Encryption parameters for an encrypted transfer.
+  EncryptionAuthorization encryption = 6;
+}
+
+// PresignPartsRequest asks for a bounded batch of explicit part numbers.
+message PresignPartsRequest {
+  // Server transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // One-based part numbers to authorize.
+  repeated uint32 part_numbers = 2 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 1000,
+    (buf.validate.field).repeated.items.uint32.gte = 1,
+    (buf.validate.field).repeated.items.uint32.lte = 10000
+  ];
+}
+
+// PresignPartsResponse contains exactly the requested usable part
+// authorizations in request order.
+message PresignPartsResponse {
+  // Signed part capabilities.
+  repeated UploadPartAuthorization parts = 1 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 1000
+  ];
+}
+
+// ListPartsRequest asks the backend to resolve committed multipart state.
+message ListPartsRequest {
+  // Server transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+}
+
+// UploadedPart identifies a committed part and its provider ETag.
+message UploadedPart {
+  // S3 one-based part number.
+  uint32 part_number = 1 [
+    (buf.validate.field).uint32.gte = 1,
+    (buf.validate.field).uint32.lte = 10000
+  ];
+  // Provider-returned ETag without response headers.
+  string etag = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_bytes = 8192
+  ];
+  // Provider-reported part size.
+  uint64 size = 3;
+}
+
+// ListPartsResponse contains all currently committed parts.
+message ListPartsResponse {
+  // Committed parts ordered by part number.
+  repeated UploadedPart parts = 1 [(buf.validate.field).repeated.max_items = 10000];
+}
+
+// CompleteTransferRequest commits an ordered multipart manifest.
+message CompleteTransferRequest {
+  // Server transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Ordered committed part manifest.
+  repeated UploadedPart parts = 2 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 10000
+  ];
+}
+
+// CompleteTransferResponse contains the committed object identity.
+message CompleteTransferResponse {
+  // Authorized opaque object identifier.
+  string object_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 1024
+  ];
+  // Provider version identifier when available.
+  string version_id = 2 [(buf.validate.field).string.max_len = 2048];
+  // Provider-reported final ETag.
+  string etag = 3 [(buf.validate.field).string.max_bytes = 8192];
+}
+
+// AbortTransferRequest idempotently abandons multipart state.
+message AbortTransferRequest {
+  // Server transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+}
+
+// AbortTransferResponse confirms the abort or prior absence.
+message AbortTransferResponse {
+  // True when state existed and was aborted during this operation.
+  bool aborted = 1;
+}
+
+// RenewAuthorizationRequest replaces one category of expired capabilities.
+message RenewAuthorizationRequest {
+  // Server transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Capability category to renew.
+  RenewalTarget target = 2 [
+    (buf.validate.field).enum.defined_only = true,
+    (buf.validate.field).enum.not_in = 0
+  ];
+  // Explicit part numbers required for multipart part renewal.
+  repeated uint32 part_numbers = 3 [
+    (buf.validate.field).repeated.max_items = 1000,
+    (buf.validate.field).repeated.items.uint32.gte = 1,
+    (buf.validate.field).repeated.items.uint32.lte = 10000
+  ];
+}
+
+// RenewAuthorizationResponse contains replacement capabilities.
+message RenewAuthorizationResponse {
+  // Server transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Exactly one renewed capability shape.
+  oneof authorization {
+    // Renewed single PUT or download request.
+    SignedRequest request = 2;
+    // Renewed multipart part capabilities.
+    PresignPartsResponse parts = 3;
+  }
+  option (buf.validate.message).oneof = {
+    fields: [
+      "request",
+      "parts"
+    ]
+    required: true
+  };
+}
+
+// AuthorizeDownloadRequest describes a direct GET intent.
+message AuthorizeDownloadRequest {
+  // Opaque application object identifier.
+  string object_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 1024
+  ];
+  // Optional provider version identifier.
+  string version_id = 2 [(buf.validate.field).string.max_len = 2048];
+  // Inclusive range start when a ranged GET is requested.
+  optional uint64 range_start = 3;
+  // Inclusive range end. It must be present with range_start.
+  optional uint64 range_end = 4;
+  // Stable caller intent identifier used by backend audit/idempotency.
+  string client_transfer_id = 5 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+}
+
+// AuthorizeDownloadResponse contains a direct presigned GET.
+message AuthorizeDownloadResponse {
+  // Server-owned transfer identifier.
+  string transfer_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Opaque authorized GET.
+  SignedRequest request = 2 [(buf.validate.field).required = true];
+  // Object encryption parameters when the object is encrypted.
+  EncryptionAuthorization encryption = 3;
+  // Exact encrypted object size when known.
+  optional uint64 object_size = 4;
+  // Provider version identifier when available.
+  string version_id = 5 [(buf.validate.field).string.max_len = 2048];
+}
