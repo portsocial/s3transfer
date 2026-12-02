@@ -76,6 +76,11 @@ the client.
 The backend validates part ordering, count, ownership, size policy, expiry, and
 maximum message size.
 
+`CompleteTransfer` is also called after a successful single PUT. In that case
+the request has no parts. Completion atomically changes transfer state and
+activates an encryption key for downloads. Pending upload keys are never
+selected as the current key for an object.
+
 ## Renewal
 
 Renewal is requested for an explicit capability ID/operation and does not return
@@ -83,6 +88,10 @@ a new logical transfer or upload ID. A single-PUT URL may be renewed before or
 during a replayable request. If the original request may have committed, renewal
 does not make replay safe by itself; the operation's strategy must determine
 that condition.
+
+Upload capabilities cannot be renewed after the transfer is completed. A
+transfer-bound download renewal requires a completed object version and reuses
+that exact version; otherwise the application must authorize a new download.
 
 The backend may intentionally return `PRECONDITION_FAILED` for expired multipart
 state or `PERMISSION_DENIED` for ownership/policy failures. A `403` from the
