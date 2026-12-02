@@ -4,3 +4,52 @@ flutter = "3.50.1"
 go = "1.27.4"
 java = "temurin-21"
 npm = "12.2.3"
+
+[tasks."format:go"]
+run = "gofmt -w go"
+
+[tasks."format:dart"]
+run = "dart format packages/s3_transfer/lib packages/s3_transfer/test packages/s3_transfer/example"
+
+[tasks."format:flutter"]
+run = "dart format packages/s3_transfer_flutter/lib packages/s3_transfer_flutter/test packages/s3_transfer_flutter/pigeon"
+
+[tasks."proto:format"]
+run = "buf format -w"
+
+[tasks."proto:lint"]
+run = "buf lint"
+
+[tasks."proto:generate"]
+run = "buf generate"
+
+[tasks."proto:verify"]
+run = """
+buf generate
+git diff --exit-code -- go/gen packages/s3_transfer/lib/src/generated
+"""
+
+[tasks."analyze:dart"]
+run = "cd packages/s3_transfer && dart analyze"
+
+[tasks."analyze:flutter"]
+run = "cd packages/s3_transfer_flutter && flutter analyze"
+
+[tasks."test:dart"]
+run = "cd packages/s3_transfer && dart test"
+
+[tasks."test:flutter"]
+run = "cd packages/s3_transfer_flutter && flutter test"
+
+[tasks."test:go"]
+run = "go test ./..."
+
+[tasks."verify:unit"]
+depends = [
+  "proto:lint",
+  "analyze:dart",
+  "analyze:flutter",
+  "test:dart",
+  "test:flutter",
+  "test:go",
+]

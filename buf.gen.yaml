@@ -1,0 +1,19 @@
+version: v2
+clean: true
+plugins:
+  - remote: buf.build/protocolbuffers/go:v1.36.11
+    out: go/gen
+    opt:
+      - paths=source_relative
+  - remote: buf.build/grpc/go:v1.5.1
+    out: go/gen
+    opt:
+      - paths=source_relative
+  - remote: buf.build/protocolbuffers/dart:v25.1.0
+    out: packages/s3_transfer/lib/src/generated
+    include_imports: true
+    include_wkt: true
+    opt:
+      - grpc
+inputs:
+  - directory: proto
