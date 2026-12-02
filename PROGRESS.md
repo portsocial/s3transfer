@@ -10,6 +10,7 @@
 - [x] Validated current official platform and dependency documentation. The resulting capability constraints and verification spikes are recorded in `docs/feasibility.md`.
 - [x] Implemented and reviewed the architecture/contracts foundation. Public Dart, backend authorization, lifecycle, progress, retry, and the versioned AES-256-GCM envelope are documented in `docs/`, with canonical interoperability vectors.
 - [ ] Implement and verify the Go reference backend and S3 provider integration harness. The reusable Go module compiles, and digest-pinned RustFS and LocalStack containers start, report ready, and terminate through Testcontainers tests.
+- [x] Added a canonical deterministic integration fixture manifest and a streaming Go fixture generator covering empty, 50 KiB, 5 MiB, boundary-plus-one, and 32 MiB files with verified SHA-256 values.
 - [x] Established reproducible Buf generation for Go and Dart, pinned generation plugins, and shared `mise` format/analyze/test verification tasks. Generated bindings compile on both runtimes.
 - [ ] Implement and verify the pure Dart transfer core and encryption interoperability. The pure Dart and Flutter plugin package scaffolds resolve, analyze, and pass their baseline tests.
 - [ ] Implement and verify JavaScript and WebAssembly browser execution.
