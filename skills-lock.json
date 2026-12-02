@@ -49,6 +49,22 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "dart-add-unit-test": {
+      "commit": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "computedHash": "3679f62a634142d81a9f5754eae20356d5fc471e5957e35e18239801bf7a471c",
+      "ref": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "skillPath": "skills/dart-add-unit-test/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "dart-run-static-analysis": {
+      "commit": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "computedHash": "fa93216b2e985fe86cffbc7f9734361205cbe6c7c8d46b21a87beea19bea2066",
+      "ref": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "skillPath": "skills/dart-run-static-analysis/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
     "debugging-and-error-recovery": {
       "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
       "computedHash": "aa26ffd65f2e2759c66806c4a3111c6fbaad612c5f39799bd3bc6cd942abd0fc",
@@ -77,6 +93,22 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "flutter-add-widget-test": {
+      "commit": "ff6d472ee66dbed566c4500edee460c94fde0a02",
+      "computedHash": "5cfab5fd20d6b84e28e9b9cc278ac0c3fb2c89a7e850f2b900749b14cb367bbf",
+      "ref": "ff6d472ee66dbed566c4500edee460c94fde0a02",
+      "skillPath": "skills/flutter-add-widget-test/SKILL.md",
+      "source": "flutter/agent-plugins",
+      "sourceType": "github"
+    },
+    "flutter-build-responsive-layout": {
+      "commit": "ff6d472ee66dbed566c4500edee460c94fde0a02",
+      "computedHash": "bdb7ab7ca812ee719237a718376a5f2e15b659201ff66818f1012c5d13751487",
+      "ref": "ff6d472ee66dbed566c4500edee460c94fde0a02",
+      "skillPath": "skills/flutter-build-responsive-layout/SKILL.md",
+      "source": "flutter/agent-plugins",
+      "sourceType": "github"
+    },
     "frontend-ui-engineering": {
       "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
       "computedHash": "ed0577a6473f4c90b809115925b34402658d320a4da3e47a7614fbe6733a1a82",
@@ -89,6 +121,30 @@
       "computedHash": "860b88bf82d823eaed15b9b9fa9ce4273f94c7bdcf3aeaa3e6649eb578763d4b",
       "skillPath": "skills/git-workflow-and-versioning/SKILL.md",
       "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "golang-code-style": {
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "computedHash": "8013e3aeeb53e66e8dd52a1dd2d2f622ed59cde7426fad7f42c77de7fca424f8",
+      "ref": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-code-style/SKILL.md",
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
+    },
+    "golang-concurrency": {
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "computedHash": "c6c1829be72bba6eb7b2346561bb895605c65eacf35a2535bfca9828006a69e0",
+      "ref": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-concurrency/SKILL.md",
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github"
+    },
+    "golang-error-handling": {
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "computedHash": "81f5c3fcd0324c4ed9b8ee50d3375b0f3074b0308ee9b5c0778d6cbf32bedf9c",
+      "ref": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-error-handling/SKILL.md",
+      "source": "samber/cc-skills-golang",
       "sourceType": "github"
     },
     "idea-refine": {
@@ -131,6 +187,14 @@
       "computedHash": "fcce61a29cf1364e78761639c0eaddd97c033e64531749f62b000c9d0a257f21",
       "skillPath": "skills/planning-and-task-breakdown/SKILL.md",
       "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "protobuf": {
+      "commit": "5c08b2ad3f211f42207f273f0505361cc8b586a7",
+      "computedHash": "a8bd184701da945e6748c9c6e19bef762eecaf99c0005b593d657fa35f2bdeab",
+      "ref": "5c08b2ad3f211f42207f273f0505361cc8b586a7",
+      "skillPath": "plugins/protobuf/skills/protobuf/SKILL.md",
+      "source": "bufbuild/claude-plugins",
       "sourceType": "github"
     },
     "security-and-hardening": {
