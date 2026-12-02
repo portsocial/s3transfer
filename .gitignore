@@ -27,3 +27,18 @@ doc/api/
 
 .flutter-plugins
 .flutter-plugins-dependencies
+
+# Operating system, editor, local tooling, and secret material
+.DS_Store
+.idea/
+.vscode/
+.serena/
+*.log
+*.pem
+!.env.example
+
+# Go and release output
+go/cover/
+go/bin/
+coverage/
+dist/

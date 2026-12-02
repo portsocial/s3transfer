@@ -1,0 +1,28 @@
+name: s3_transfer
+description: Production-grade direct transfers to S3-compatible storage using presigned URLs.
+version: 0.1.0
+homepage: https://github.com/portsocial/s3transfer
+repository: https://github.com/portsocial/s3transfer
+issue_tracker: https://github.com/portsocial/s3transfer/issues
+topics:
+  - s3
+  - storage
+  - upload
+  - download
+  - encryption
+
+environment:
+  sdk: ^3.14.0
+
+# Add regular dependencies here.
+dependencies:
+  cryptography: ^2.9.0
+  fixnum: ^1.1.1
+  grpc: ^5.2.1
+  http: ^1.6.0
+  meta: ^1.19.0
+  protobuf: ^6.1.0
+dev_dependencies:
+  coverage: ^1.16.2
+  lints: ^6.0.0
+  test: ^1.25.6
