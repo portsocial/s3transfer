@@ -236,6 +236,9 @@ Rules:
   size`;
 - the producer may hold one plaintext chunk while determining EOF;
 - the final frame can be zero through `plaintext chunk size` bytes;
+- when EOF is observed immediately after a complete chunk, that complete chunk
+  is canonicalized with `FINAL`; an additional zero-length final frame is valid
+  input but is not emitted by the reference encoders;
 - the final frame is mandatory even when the stream ended on a chunk boundary;
 - EOF with no final frame is a truncation failure; and
 - bytes after the final frame are an append failure.
@@ -267,17 +270,16 @@ destination when integrity is required.
 
 ## Multipart retry behavior
 
-Encryption chunks are independent of S3 multipart parts. A reproducible multipart
-part retry may:
+Encryption chunks are independent of S3 multipart parts. A reproducible
+multipart retry stages and replays the already encrypted bounded ciphertext
+range. It must not re-encrypt plaintext while reusing a header, key, nonce
+prefix, or frame index. A new encryption operation always uses a fresh stream
+header and nonce prefix.
 
-- re-encrypt the same plaintext range using the same finalized stream header,
-  frame indices, lengths, AAD, key, and chunk placement; or
-- stage the bounded ciphertext range if the transport/provider requires
-  replay.
-
-The encryption engine must not generate a new stream header or nonce prefix
-during a retry. A source is not retryable unless it can reproduce the exact
-plaintext range.
+The transfer layer may discard staged ciphertext only after the corresponding
+part is durably committed or the complete transfer is terminal. A source that
+cannot be replayed must be staged before encryption rather than weakening nonce
+uniqueness.
 
 ## Limits
 
