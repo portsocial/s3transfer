@@ -89,3 +89,11 @@ final class S3TransferCapacityException extends S3TransferException {
     super.stackTrace,
   }) : super._('capacity_error', message: message);
 }
+
+final class S3TransferCleanupException extends S3TransferException {
+  const S3TransferCleanupException(
+    String message, {
+    super.cause,
+    super.stackTrace,
+  }) : super._('cleanup_error', message: message);
+}
