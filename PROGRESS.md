@@ -10,6 +10,8 @@
 - [x] Validated current official platform and dependency documentation. The resulting capability constraints and verification spikes are recorded in `docs/feasibility.md`.
 - [x] Implemented and reviewed the architecture/contracts foundation. Public Dart, backend authorization, lifecycle, progress, retry, and the versioned AES-256-GCM envelope are documented in `docs/`, with canonical interoperability vectors.
 - [ ] Implement and verify the Go reference backend and S3 provider integration harness. The reusable Go module compiles, and digest-pinned RustFS and LocalStack containers start, report ready, and terminate through Testcontainers tests.
+- [x] Implemented the Go signing/coordinator slice with AWS SDK v2, secure custom endpoints, direct PUT/GET presigning, bounded multipart coordination, provider-observed completion validation, durable-store interfaces, completion recovery, and idempotent abort.
+- [x] Verified real Go signing flows against both RustFS and LocalStack, including empty and 50 KiB direct uploads, 5 MiB plus one multipart upload, downloads, listing, completion, and abort cleanup.
 - [x] Added a canonical deterministic integration fixture manifest and a streaming Go fixture generator covering empty, 50 KiB, 5 MiB, boundary-plus-one, and 32 MiB files with verified SHA-256 values.
 - [x] Added and adversarially reviewed transport-independent Go protocol validation for opaque signed requests, HTTPS/loopback policy, header credential injection, encryption authorization expiry, limits, and multipart manifests.
 - [x] Established reproducible Buf generation for Go and Dart, pinned generation plugins, and shared `mise` format/analyze/test verification tasks. Generated bindings compile on both runtimes.

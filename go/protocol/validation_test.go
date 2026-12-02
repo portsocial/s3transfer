@@ -250,6 +250,18 @@ func TestValidatePartManifest(t *testing.T) {
 	if err := ValidatePartManifest(oversizedObject, limits); err == nil {
 		t.Fatal("ValidatePartManifest accepted an oversized object")
 	}
+
+	undersizedNonFinal := append([]UploadedPart{}, valid...)
+	undersizedNonFinal[0].Size = 5*1024*1024 - 1
+	if err := ValidatePartManifest(undersizedNonFinal, limits); err == nil {
+		t.Fatal("ValidatePartManifest accepted an undersized non-final part")
+	}
+
+	emptyPart := append([]UploadedPart{}, valid...)
+	emptyPart[1].Size = 0
+	if err := ValidatePartManifest(emptyPart, limits); err == nil {
+		t.Fatal("ValidatePartManifest accepted an empty final part")
+	}
 }
 
 func TestValidationErrorFields(t *testing.T) {

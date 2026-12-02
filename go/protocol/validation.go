@@ -186,6 +186,12 @@ func ValidatePartManifest(parts []UploadedPart, limits Limits) error {
 		if part.Size == 0 || part.Size > maximumS3PartSize {
 			return invalid(partField(index, "size"), "is outside the S3 part range")
 		}
+		if index < len(parts)-1 && part.Size < minimumS3PartSize {
+			return invalid(
+				partField(index, "size"),
+				"must be at least 5 MiB for non-final parts",
+			)
+		}
 		if totalSize > ^uint64(0)-part.Size {
 			return invalid(partField(index, "size"), "overflows the aggregate object size")
 		}
