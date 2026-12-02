@@ -117,9 +117,17 @@ func providerRequest(kind ProviderKind) (testcontainers.ContainerRequest, error)
 				"RUSTFS_SECRET_KEY":                   defaultSecretKey,
 				"RUSTFS_UNSAFE_BYPASS_DISK_CHECK":     "true",
 			},
-			WaitingFor: wait.ForHTTP("/health").
-				WithPort("9000/tcp").
-				WithStartupTimeout(2 * time.Minute),
+			WaitingFor: wait.ForAll(
+				wait.ForHTTP("/health").
+					WithPort("9000/tcp").
+					WithStartupTimeout(2*time.Minute),
+				wait.ForHTTP("/").
+					WithPort("9000/tcp").
+					WithStatusCodeMatcher(func(status int) bool {
+						return status < 500
+					}).
+					WithStartupTimeout(2*time.Minute),
+			),
 		}, nil
 	case ProviderLocalStack:
 		return testcontainers.ContainerRequest{
@@ -133,9 +141,17 @@ func providerRequest(kind ProviderKind) (testcontainers.ContainerRequest, error)
 				"AWS_SECRET_ACCESS_KEY":      defaultSecretKey,
 				"EXTRA_CORS_ALLOWED_ORIGINS": "*",
 			},
-			WaitingFor: wait.ForHTTP("/_localstack/health").
-				WithPort("4566/tcp").
-				WithStartupTimeout(2 * time.Minute),
+			WaitingFor: wait.ForAll(
+				wait.ForHTTP("/_localstack/health").
+					WithPort("4566/tcp").
+					WithStartupTimeout(2*time.Minute),
+				wait.ForHTTP("/").
+					WithPort("4566/tcp").
+					WithStatusCodeMatcher(func(status int) bool {
+						return status < 500
+					}).
+					WithStartupTimeout(2*time.Minute),
+			),
 		}, nil
 	default:
 		return testcontainers.ContainerRequest{}, fmt.Errorf(
