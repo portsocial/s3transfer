@@ -44,6 +44,9 @@ run = "cd packages/s3_transfer_flutter && flutter test"
 [tasks."test:go"]
 run = "go test ./..."
 
+[tasks."test:integration"]
+run = "S3TRANSFER_INTEGRATION=1 go test -v ./go/integration"
+
 [tasks."verify:unit"]
 depends = [
   "proto:lint",
