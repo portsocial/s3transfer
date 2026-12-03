@@ -85,6 +85,14 @@ The mise skill passed frontmatter validation, and `git diff --check` passed. Ver
 - [x] The `publish` retry passed the native gRPC test with empty Go caches, then completed both publication dry runs.
 - [x] The final `verify` rerun passed formatting, analysis, unit tests, protobuf generation verification, and Pigeon verification with empty Go caches. All four CI jobs and the release dry run passed under `act` on Linux.
 
+## Hosted Chrome sandbox
+
+- [x] Traced the GitHub-hosted Chrome startup failure to the Chrome for Testing binary running outside Ubuntu's packaged Chrome sandbox policy.
+- [x] Selected the runner's packaged Chrome on GitHub and kept the pinned Chrome setup action for local `act` runs.
+- [x] Verified the workflow with `actionlint` and `git diff --check`.
+- [x] The local `act` browser job passed both Dart browser suites and both Flutter web builds with the existing Chrome setup and root preset.
+- [x] GitHub Actions run 47159340779 skipped the Chrome setup action and passed both browser test suites and both Flutter web builds.
+
 ## Local `act` mise task
 
 - [x] Added `mise run ci:act` and documented it alongside the manual commands. The task runs all five jobs, reports failure if any job fails, and cleans up its temporary action cache.
