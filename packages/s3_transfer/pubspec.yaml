@@ -22,6 +22,7 @@ dependencies:
   http: ^1.6.0
   meta: ^1.19.0
   protobuf: ^6.1.0
+  web: ^1.1.1
 dev_dependencies:
   coverage: ^1.16.2
   lints: ^6.0.0

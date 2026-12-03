@@ -1,10 +1,13 @@
 import 'dart:typed_data';
 
+import 'errors.dart';
+
 /// A destination for streaming download bytes.
 abstract base class TransferDestination {
   const TransferDestination();
 
-  static MemoryTransferDestination memory() => MemoryTransferDestination();
+  static MemoryTransferDestination memory({int? maxBytes}) =>
+      MemoryTransferDestination(maxBytes: maxBytes);
 
   Future<TransferSink> open();
 }
@@ -20,6 +23,14 @@ abstract interface class TransferSink {
 
 /// In-memory destination intended for bounded payloads and tests.
 final class MemoryTransferDestination extends TransferDestination {
+  MemoryTransferDestination({int? maxBytes})
+    : maxBytes = maxBytes ?? 64 * 1024 * 1024 {
+    if (this.maxBytes < 0) {
+      throw ArgumentError.value(maxBytes, 'maxBytes', 'must not be negative');
+    }
+  }
+
+  final int maxBytes;
   final List<int> _bytes = <int>[];
   bool _committed = false;
   _MemoryTransferSink? _activeSink;
@@ -41,6 +52,11 @@ final class MemoryTransferDestination extends TransferDestination {
   bool get isCommitted => _committed;
 
   void _write(List<int> bytes) {
+    if (bytes.length > maxBytes - _bytes.length) {
+      throw S3TransferCapacityException(
+        'memory destination exceeded its $maxBytes byte limit',
+      );
+    }
     _bytes.addAll(bytes);
   }
 
