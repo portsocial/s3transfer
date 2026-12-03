@@ -183,6 +183,12 @@ void main() {
       ),
       throwsA(isA<S3TransferConfigurationException>()),
     );
+    expect(
+      () => GrpcTransferAuthorizationProvider.web(
+        endpoint: Uri.parse('https:relative-rpc'),
+      ),
+      throwsA(isA<S3TransferConfigurationException>()),
+    );
   });
 
   test('sanitizes gRPC errors', () async {

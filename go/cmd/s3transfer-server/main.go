@@ -179,7 +179,7 @@ type cliConfig struct {
 
 func loopbackAddress(address string) bool {
 	host, _, err := net.SplitHostPort(address)
-	return err == nil && (host == "localhost" || net.ParseIP(strings.Trim(host, "[]")).IsLoopback())
+	return err == nil && net.ParseIP(strings.Trim(host, "[]")).IsLoopback()
 }
 
 type allowReferenceAuthorizer struct{}

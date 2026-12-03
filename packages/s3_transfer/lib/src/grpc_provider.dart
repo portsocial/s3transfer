@@ -117,6 +117,15 @@ final class GrpcTransferAuthorizationProvider
     required Uri endpoint,
     Duration? requestTimeout,
   }) {
+    if (!endpoint.isAbsolute ||
+        !endpoint.hasAuthority ||
+        endpoint.host.isEmpty ||
+        endpoint.userInfo.isNotEmpty ||
+        endpoint.hasFragment) {
+      throw const S3TransferConfigurationException(
+        'gRPC-Web endpoint must be an absolute hierarchical URL',
+      );
+    }
     if (endpoint.scheme != 'https' &&
         (endpoint.scheme != 'http' || !_isLoopbackHost(endpoint.host))) {
       throw const S3TransferConfigurationException(

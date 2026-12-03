@@ -17,6 +17,8 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  s3_transfer:
+    path: ../../s3_transfer
 
   s3_transfer_flutter:
     # When depending on this package from a real application you should use:

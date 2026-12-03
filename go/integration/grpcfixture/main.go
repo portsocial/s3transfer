@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +20,10 @@ import (
 )
 
 func main() {
+	webListen := flag.String("web-listen", "", "optional loopback gRPC-Web address")
+	webOrigin := flag.String("web-origin", "", "exact allowed browser origin")
+	flag.Parse()
+
 	service, err := server.NewTransferService(server.Config{
 		Backend:             fixtureBackend{},
 		Authorizer:          fixtureAuthorizer{},
@@ -43,16 +51,57 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(listener.Addr().String())
-	go func() {
-		if err := grpcServer.Serve(listener); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+	webServer := &http.Server{ReadHeaderTimeout: 5 * time.Second}
+	var webListener net.Listener
+	if *webListen != "" {
+		if !fixtureLoopbackAddress(*webListen) || *webOrigin == "" {
+			panic("gRPC-Web fixture requires a loopback listener and exact origin")
 		}
+		webListener, err = net.Listen("tcp", *webListen)
+		if err != nil {
+			panic(err)
+		}
+		handler, err := server.NewGRPCWebHandler(
+			grpcServer,
+			server.GRPCTransportConfig{AllowedWebOrigins: []string{*webOrigin}},
+		)
+		if err != nil {
+			panic(err)
+		}
+		webServer.Addr = *webListen
+		webServer.Handler = handler
+	}
+	fmt.Println(listener.Addr().String())
+	serverErrors := make(chan error, 2)
+	go func() {
+		serverErrors <- grpcServer.Serve(listener)
 	}()
+	if webListener != nil {
+		go func() {
+			serverErrors <- webServer.Serve(webListener)
+		}()
+	}
 	shutdown := make(chan os.Signal, 1)
 	signal.Notify(shutdown, syscall.SIGINT, syscall.SIGTERM)
-	<-shutdown
+	var servingFailure error
+	select {
+	case <-shutdown:
+	case err := <-serverErrors:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			servingFailure = err
+		}
+	}
 	grpcServer.GracefulStop()
+	_ = webServer.Close()
+	if servingFailure != nil {
+		fmt.Fprintln(os.Stderr, servingFailure)
+		os.Exit(1)
+	}
+}
+
+func fixtureLoopbackAddress(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	return err == nil && net.ParseIP(strings.Trim(host, "[]")).IsLoopback()
 }
 
 type fixtureAuthorizer struct{}

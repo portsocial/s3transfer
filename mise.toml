@@ -48,7 +48,7 @@ git diff --exit-code -- lib/src/messages.g.dart android/src/main/kotlin/com/port
 run = """
 test -z "$(gofmt -l go)"
 find packages/s3_transfer/lib packages/s3_transfer/test -name '*.dart' ! -name '*.g.dart' -print0 | xargs -0 dart format --output=none --set-exit-if-changed
-find packages/s3_transfer_flutter/lib packages/s3_transfer_flutter/test packages/s3_transfer_flutter/pigeon -name '*.dart' ! -name '*.g.dart' -print0 | xargs -0 dart format --output=none --set-exit-if-changed
+find packages/s3_transfer_flutter/lib packages/s3_transfer_flutter/test packages/s3_transfer_flutter/pigeon packages/s3_transfer_flutter/example/lib packages/s3_transfer_flutter/example/tool -name '*.dart' ! -name '*.g.dart' -print0 | xargs -0 dart format --output=none --set-exit-if-changed
 buf format --diff --exit-code
 """
 
@@ -78,6 +78,12 @@ run = "cd packages/s3_transfer && dart test -p chrome -c dart2wasm test/browser_
 
 [tasks."build:android"]
 run = "cd packages/s3_transfer_flutter/example && flutter build apk --debug"
+
+[tasks."build:web-js"]
+run = "cd packages/s3_transfer_flutter/example && flutter build web"
+
+[tasks."build:web-wasm"]
+run = "cd packages/s3_transfer_flutter/example && flutter build web --wasm"
 
 [tasks."publish:dry-run"]
 run = """
