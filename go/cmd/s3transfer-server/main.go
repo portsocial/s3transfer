@@ -44,11 +44,10 @@ func run() error {
 	if config.bucket == "" || config.endpoint == "" {
 		return errors.New("bucket and endpoint are required")
 	}
-	if config.insecureLoopback {
-		if !loopbackAddress(config.listen) || !loopbackAddress(config.webListen) {
-			return errors.New("insecure mode requires loopback native and web addresses")
-		}
-	} else if config.tlsCert == "" || config.tlsKey == "" {
+	if !loopbackAddress(config.listen) || !loopbackAddress(config.webListen) {
+		return errors.New("reference server allow-all authorizer requires loopback native and web addresses")
+	}
+	if !config.insecureLoopback && (config.tlsCert == "" || config.tlsKey == "") {
 		return errors.New("tls-cert and tls-key are required unless insecure loopback mode is explicit")
 	}
 

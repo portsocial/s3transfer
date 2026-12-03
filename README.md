@@ -62,9 +62,10 @@ go run ./go/cmd/s3transfer-server \
 ```
 
 The command intentionally uses in-memory transfer/key stores and an allow-all
-application authorizer so it is suitable for controlled reference deployments
-only. Production deployments must provide durable stores and identity/policy
-authorization without collecting client S3 credentials.
+application authorizer. It therefore refuses public listener addresses and may
+only bind to loopback; use a trusted reverse proxy for controlled local
+demonstrations. Production deployments must provide durable stores and an
+identity-aware authorizer without collecting client S3 credentials.
 
 ## License
 
