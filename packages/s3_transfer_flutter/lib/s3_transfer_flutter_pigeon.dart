@@ -16,4 +16,21 @@ class PigeonS3TransferFlutter extends S3TransferFlutterPlatform {
   Future<String?> getPlatformVersion() async {
     return _hostApi.getPlatformVersion();
   }
+
+  @override
+  Future<String> startBackgroundTransfer(BackgroundTransferStart request) {
+    return _hostApi.startBackgroundTransfer(request);
+  }
+
+  @override
+  Future<BackgroundTransferSnapshot> getBackgroundTransferSnapshot(
+    String transferId,
+  ) {
+    return _hostApi.getBackgroundTransferSnapshot(transferId);
+  }
+
+  @override
+  Future<void> cancelBackgroundTransfer(String transferId) {
+    return _hostApi.cancelBackgroundTransfer(transferId);
+  }
 }

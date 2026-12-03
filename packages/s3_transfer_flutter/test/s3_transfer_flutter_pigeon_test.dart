@@ -26,6 +26,27 @@ class FakeS3TransferFlutterPluginApi implements S3TransferFlutterPluginApi {
   }
 
   @override
+  Future<String> startBackgroundTransfer(
+    BackgroundTransferStart request,
+  ) async {
+    return request.transferId;
+  }
+
+  @override
+  Future<BackgroundTransferSnapshot> getBackgroundTransferSnapshot(
+    String transferId,
+  ) async {
+    return BackgroundTransferSnapshot(
+      transferId: transferId,
+      state: 'completed',
+      bytesTransferred: 0,
+    );
+  }
+
+  @override
+  Future<void> cancelBackgroundTransfer(String transferId) async {}
+
+  @override
   // ignore: non_constant_identifier_names
   BinaryMessenger? get pigeonVar_binaryMessenger => null;
 

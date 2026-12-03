@@ -1,7 +1,9 @@
 import 'package:s3_transfer/s3_transfer.dart';
 
 final class FileTransferDestination extends TransferDestination {
-  const FileTransferDestination(String path);
+  const FileTransferDestination(this.path);
+
+  final String path;
 
   @override
   Future<TransferSink> open() {

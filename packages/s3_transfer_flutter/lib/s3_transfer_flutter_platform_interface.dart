@@ -1,6 +1,7 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 's3_transfer_flutter_pigeon.dart';
+import 'src/messages.g.dart';
 
 abstract class S3TransferFlutterPlatform extends PlatformInterface {
   /// Constructs a S3TransferFlutterPlatform.
@@ -25,5 +26,25 @@ abstract class S3TransferFlutterPlatform extends PlatformInterface {
 
   Future<String?> getPlatformVersion() {
     throw UnimplementedError('platformVersion() has not been implemented.');
+  }
+
+  Future<String> startBackgroundTransfer(BackgroundTransferStart request) {
+    throw UnimplementedError(
+      'startBackgroundTransfer() has not been implemented.',
+    );
+  }
+
+  Future<BackgroundTransferSnapshot> getBackgroundTransferSnapshot(
+    String transferId,
+  ) {
+    throw UnimplementedError(
+      'getBackgroundTransferSnapshot() has not been implemented.',
+    );
+  }
+
+  Future<void> cancelBackgroundTransfer(String transferId) {
+    throw UnimplementedError(
+      'cancelBackgroundTransfer() has not been implemented.',
+    );
   }
 }
