@@ -97,7 +97,12 @@ type EncryptionKey struct {
 	ChunkSize uint32
 }
 
-// EncryptionKeyStore persists short-lived object encryption data.
+// EncryptionKeyStore stores transfer keys and makes them available by object
+// and version after activation.
+//
+// All replicas must share a durable key store. Keep active keys available for
+// as long as their objects need to be readable. Losing a key can leave an
+// intact object in S3 that clients can no longer decrypt.
 type EncryptionKeyStore interface {
 	Save(context.Context, string, string, EncryptionKey) error
 	Activate(context.Context, string, string) error
@@ -145,6 +150,10 @@ const (
 )
 
 // TransferStore persists idempotency and backend transfer ownership.
+//
+// For deployments with multiple replicas, use a shared, durable store so any
+// replica can resume a transfer. Save must enforce client transfer ID uniqueness
+// across replicas, and Transition must atomically check the expected state.
 type TransferStore interface {
 	Save(context.Context, TransferRecord) error
 	Load(context.Context, string) (TransferRecord, bool, error)

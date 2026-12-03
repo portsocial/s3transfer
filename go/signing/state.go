@@ -24,9 +24,11 @@ type CompletionClaim struct {
 }
 
 // TransferStateStore persists multipart ownership, caller limits, and
-// completion idempotency. Production backends should inject a transactional
-// implementation; MemoryTransferStateStore is suitable for the reference
-// process and tests.
+// completion idempotency.
+//
+// All replicas must share a durable, transactional store. Completion claims
+// must be atomic across replicas so retries use the same manifest and can
+// recover the recorded completion result.
 type TransferStateStore interface {
 	SaveUpload(context.Context, UploadState) error
 	LoadUpload(context.Context, string) (UploadState, bool, error)
@@ -52,6 +54,8 @@ func (store *MemoryTransferStateStore) LoadCompletion(
 }
 
 // MemoryTransferStateStore is a concurrency-safe reference implementation.
+// Multipart state and completion results are local to one process and lost on
+// restart. Use a shared, durable [TransferStateStore] for production deployments.
 type MemoryTransferStateStore struct {
 	mu          sync.Mutex
 	uploads     map[string]UploadState
@@ -59,6 +63,7 @@ type MemoryTransferStateStore struct {
 }
 
 // NewMemoryTransferStateStore creates an empty in-process state store.
+// See [MemoryTransferStateStore] for its deployment limits.
 func NewMemoryTransferStateStore() *MemoryTransferStateStore {
 	return &MemoryTransferStateStore{
 		uploads:     map[string]UploadState{},

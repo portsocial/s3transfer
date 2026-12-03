@@ -11,6 +11,8 @@ import (
 )
 
 // MemoryTransferStore is a concurrency-safe reference/test transfer store.
+// Its records and idempotency state are local to one process and lost on restart.
+// Use a shared, durable [TransferStore] when running multiple replicas.
 type MemoryTransferStore struct {
 	mu       sync.Mutex
 	byID     map[string]TransferRecord
@@ -18,6 +20,7 @@ type MemoryTransferStore struct {
 }
 
 // NewMemoryTransferStore creates an empty in-process reference store.
+// See [MemoryTransferStore] for its deployment limits.
 func NewMemoryTransferStore() *MemoryTransferStore {
 	return &MemoryTransferStore{
 		byID:     map[string]TransferRecord{},
@@ -125,6 +128,8 @@ func cloneRecord(record TransferRecord) TransferRecord {
 }
 
 // MemoryEncryptionKeyStore is an in-process reference key store.
+// Other replicas cannot read its keys, and restarting the process loses them.
+// Use a shared, durable [EncryptionKeyStore] to keep encrypted uploads readable.
 type MemoryEncryptionKeyStore struct {
 	mu         sync.Mutex
 	keys       map[string]EncryptionKey
@@ -134,6 +139,7 @@ type MemoryEncryptionKeyStore struct {
 }
 
 // NewMemoryEncryptionKeyStore creates an empty reference key store.
+// See [MemoryEncryptionKeyStore] for its deployment limits.
 func NewMemoryEncryptionKeyStore() *MemoryEncryptionKeyStore {
 	return &MemoryEncryptionKeyStore{
 		keys:       map[string]EncryptionKey{},

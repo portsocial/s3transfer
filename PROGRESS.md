@@ -97,3 +97,8 @@ The mise skill passed frontmatter validation, and `git diff --check` passed. Ver
 - [x] Added the Dart-to-Go round-trip regression test and observed it fail because the destination received ciphertext.
 - [x] Added the optional single-PUT completion callback. The encrypted Dart-to-Go round trip passes after the client awaits completion.
 - [x] Verified 68 Dart VM tests, Dart analysis, Chrome tests compiled to JavaScript and Wasm, Go tests and vet, and encrypted gRPC round trips against RustFS and LocalStack.
+
+## Go store deployment guidance
+
+- [x] Documented shared storage requirements on the three store interfaces and process-local state loss on their in-memory implementations.
+- [x] Verified the comment-only change with `gofmt`, `go test ./...`, `go vet ./...`, and `git diff --check`.
