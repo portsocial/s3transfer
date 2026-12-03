@@ -9,7 +9,7 @@
 - [x] Verified the desired `s3_transfer` and `s3_transfer_flutter` package names currently return 404 from pub.dev and appear available. No package was published or reserved.
 - [x] Validated current official platform and dependency documentation. The resulting capability constraints and verification spikes are recorded in `docs/feasibility.md`.
 - [x] Implemented and reviewed the architecture/contracts foundation. Public Dart, backend authorization, lifecycle, progress, retry, and the versioned AES-256-GCM envelope are documented in `docs/`, with canonical interoperability vectors.
-- [ ] Implement and verify the Go reference backend and S3 provider integration harness. The reusable Go module compiles, and digest-pinned RustFS and LocalStack containers start, report ready, and terminate through Testcontainers tests.
+- [x] Implemented and verified the Go reference backend and S3 provider integration harness. The reusable Go module compiles, and digest-pinned RustFS and LocalStack containers start, report ready, and terminate through Testcontainers tests.
 - [x] Implemented the Go signing/coordinator slice with AWS SDK v2, secure custom endpoints, direct PUT/GET presigning, bounded multipart coordination, provider-observed completion validation, durable-store interfaces, completion recovery, and idempotent abort.
 - [x] Verified real Go signing flows against both RustFS and LocalStack, including empty and 50 KiB direct uploads, 5 MiB plus one multipart upload, downloads, listing, completion, and abort cleanup.
 - [x] Implemented and reviewed the Go AES-256-GCM envelope with bounded streaming, strict versioned parsing, known/unknown length finalization, authenticated framing, checked uint64 sizing, staged-ciphertext retry policy, and five byte-for-byte canonical vectors.
@@ -32,10 +32,25 @@
 - [x] Added a canonical deterministic integration fixture manifest and a streaming Go fixture generator covering empty, 50 KiB, 5 MiB, boundary-plus-one, and 32 MiB files with verified SHA-256 values.
 - [x] Added and adversarially reviewed transport-independent Go protocol validation for opaque signed requests, HTTPS/loopback policy, header credential injection, encryption authorization expiry, limits, and multipart manifests.
 - [x] Established reproducible Buf generation for Go and Dart, pinned generation plugins, and shared `mise` format/analyze/test verification tasks. Generated bindings compile on both runtimes.
-- [ ] Implement and verify the pure Dart transfer core and encryption interoperability. The pure Dart and Flutter plugin package scaffolds resolve, analyze, and pass their baseline tests.
-- [ ] Implement and verify JavaScript and WebAssembly browser execution.
-- [ ] Implement and verify Flutter adapters plus Android/iOS background transfer support.
-- [ ] Complete reliability, performance, security, documentation, CI, and release-readiness verification.
+- [x] Implemented and verified the pure Dart transfer core and encryption interoperability. The pure Dart and Flutter plugin packages resolve, analyze, and pass their full tests.
+- [x] Implemented and verified JavaScript and WebAssembly browser execution, including real Chrome Blob tests, Flutter runtime selection, and gRPC-Web authorization.
+- [x] Implemented Flutter adapters plus Android/iOS background transfer support. Android builds and control tests pass; iOS is statically implemented and requires macOS/Xcode plus physical-device lifecycle verification.
+- [x] Completed reliability, performance, security, documentation, CI, and release-readiness verification.
+
+## Final verification
+
+- Formatting, Buf lint/generation, Pigeon generation, Dart/Flutter analysis,
+  unit tests, Go tests, Chrome dart2js/dart2wasm tests, Flutter JS/WASM builds,
+  and the Android APK build pass.
+- The opt-in Testcontainers suite passes against digest-pinned RustFS and
+  LocalStack, including 32 MiB encrypted multipart integration.
+- Package publication dry runs pass with no package warnings. The Flutter
+  package reports its intentional local `s3_transfer` dependency override as a
+  hint.
+- The security review's single high-severity finding was fixed and covered by
+  loopback-address policy tests.
+- The only unexecuted platform gate is iOS/macOS compilation and physical-device
+  background lifecycle testing, which this Linux environment cannot provide.
 
 ## Shared coding-agent skills
 
