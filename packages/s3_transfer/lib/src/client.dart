@@ -5,6 +5,8 @@ import 'authorization.dart';
 import 'authorization_provider.dart';
 import 'cancellation.dart';
 import 'destination.dart';
+import 'encrypted_source.dart';
+import 'encryption.dart';
 import 'errors.dart';
 import 'handle.dart';
 import 'models.dart';
@@ -43,6 +45,12 @@ final class S3TransferClient {
     TransferEncryptionAlgorithm encryption = TransferEncryptionAlgorithm.none,
   }) {
     _ensureOpen();
+    if (authorization != null &&
+        encryption == TransferEncryptionAlgorithm.aes256Gcm) {
+      throw const S3TransferConfigurationException(
+        'AES-GCM upload requires backend encryption authorization',
+      );
+    }
     late final DirectTransferHandle handle;
     handle = DirectTransferHandle(
       _newTransferId(),
@@ -82,26 +90,69 @@ final class S3TransferClient {
               ),
             ),
           );
-          switch (initialization.strategy) {
-            case TransferUploadStrategy.singlePut:
-              final request = initialization.singleRequest;
-              if (request == null) {
-                throw const S3TransferAuthorizationException(
-                  'single upload authorization has no request',
+          final authorizedEncryption =
+              initialization.encryption?.algorithm ??
+              TransferEncryptionAlgorithm.none;
+          TransferSource? encryptedSource;
+          try {
+            if (authorizedEncryption != encryption) {
+              throw const S3TransferAuthorizationException(
+                'backend encryption authorization does not match the upload intent',
+              );
+            }
+            encryptedSource = await _encryptedSource(
+              source,
+              initialization.encryption,
+            );
+            if (initialization.strategy == TransferUploadStrategy.singlePut &&
+                initialization.singleRequest == null) {
+              throw const S3TransferAuthorizationException(
+                'single upload authorization has no request',
+              );
+            }
+          } catch (error) {
+            if (initialization.strategy == TransferUploadStrategy.multipart &&
+                initialization.uploadId != null) {
+              try {
+                await _providerCleanupRequest(
+                  handle,
+                  () => provider.abortMultipart(
+                    AbortMultipartRequest(
+                      transferId: initialization.transferId,
+                      objectId: initialization.objectId,
+                      uploadId: initialization.uploadId!,
+                    ),
+                  ),
+                );
+              } catch (cleanupError) {
+                throw S3TransferCleanupException(
+                  'encrypted upload preflight failed and abort also failed',
+                  cause: '${error.runtimeType}/${cleanupError.runtimeType}',
                 );
               }
+            }
+            rethrow;
+          }
+          final encrypted =
+              initialization.encryption?.algorithm ==
+              TransferEncryptionAlgorithm.aes256Gcm;
+          switch (initialization.strategy) {
+            case TransferUploadStrategy.singlePut:
+              final request = initialization.singleRequest!;
               return await _uploadSingle(
                 handle,
-                source,
+                encryptedSource,
                 request,
                 initialization.objectId,
+                encrypted: encrypted,
               );
             case TransferUploadStrategy.multipart:
               return await _uploadMultipart(
                 handle,
                 provider,
-                source,
+                encryptedSource,
                 initialization,
+                encrypted: encrypted,
               );
           }
         } finally {
@@ -119,6 +170,7 @@ final class S3TransferClient {
     required TransferDestination destination,
     required String objectId,
     TransferPriority priority = TransferPriority.normal,
+    TransferEncryptionAuthorization? encryption,
   }) {
     _ensureOpen();
     late final DirectTransferHandle handle;
@@ -130,10 +182,12 @@ final class S3TransferClient {
       try {
         int? totalBytes;
         var received = 0;
+        var networkReceived = 0;
         final permitted = await _getWithRetry(
           handle,
           authorization,
           onProgress: (bytes) {
+            networkReceived = bytes;
             handle._emitProgress(
               TransferProgress(
                 processedBytes: received,
@@ -149,7 +203,19 @@ final class S3TransferClient {
           TransferSink? sink;
           try {
             sink = await destination.open();
-            await for (final chunk in response.body) {
+            Stream<List<int>> plaintext = response.body;
+            if (encryption != null) {
+              plaintext = decryptStream(
+                response.body,
+                key: encryption.key,
+                expectedContextId: encryption.contextId,
+                maxPlaintextBytes:
+                    BigInt.from(response.contentLength ?? 0) > BigInt.zero
+                    ? BigInt.from(response.contentLength!)
+                    : (BigInt.one << 64) - BigInt.one,
+              );
+            }
+            await for (final chunk in plaintext) {
               try {
                 await sink.add(chunk);
               } catch (error, stackTrace) {
@@ -170,7 +236,7 @@ final class S3TransferClient {
             }
             handle.cancellationToken.throwIfCancelled();
             if (response.contentLength != null &&
-                received != response.contentLength) {
+                networkReceived != response.contentLength) {
               throw S3TransferDestinationException(
                 'download length did not match the presigned response',
               );
@@ -193,6 +259,13 @@ final class S3TransferClient {
                 stackTrace: stackTrace,
               );
             }
+            final failure = error is EncryptionException
+                ? S3TransferEncryptionException(
+                    'download decryption failed',
+                    cause: error.runtimeType.toString(),
+                    stackTrace: stackTrace,
+                  )
+                : error;
             try {
               await sink?.abort();
             } catch (cleanupError) {
@@ -203,12 +276,12 @@ final class S3TransferClient {
                 stackTrace: stackTrace,
               );
             }
-            rethrow;
+            Error.throwWithStackTrace(failure, stackTrace);
           }
           handle._emitProgress(
             TransferProgress(
               processedBytes: received,
-              networkBytes: received,
+              networkBytes: networkReceived,
               committedBytes: received,
               totalBytes: response.contentLength,
             ),
@@ -218,7 +291,7 @@ final class S3TransferClient {
             direction: TransferDirection.download,
             objectId: objectId,
             bytesTransferred: received,
-            encrypted: false,
+            encrypted: encryption != null,
             etag: response.headers['etag'],
           );
         } finally {
@@ -266,8 +339,9 @@ final class S3TransferClient {
     DirectTransferHandle handle,
     TransferSource source,
     PresignedTransferRequest authorization,
-    String objectId,
-  ) async {
+    String objectId, {
+    bool encrypted = false,
+  }) async {
     final response = await _putWithRetry(
       handle,
       authorization,
@@ -299,7 +373,7 @@ final class S3TransferClient {
       direction: TransferDirection.upload,
       objectId: objectId,
       bytesTransferred: total,
-      encrypted: false,
+      encrypted: encrypted,
       etag: response.etag,
     );
   }
@@ -308,8 +382,9 @@ final class S3TransferClient {
     DirectTransferHandle handle,
     TransferAuthorizationProvider provider,
     TransferSource source,
-    UploadInitialization initialization,
-  ) async {
+    UploadInitialization initialization, {
+    bool encrypted = false,
+  }) async {
     final uploadId = initialization.uploadId;
     final partSize = initialization.partSize;
     final maximumPartCount = initialization.maximumPartCount;
@@ -342,11 +417,20 @@ final class S3TransferClient {
           'multipart upload exceeds the authorized part count',
         );
       }
-      final workerCount = min(options.maxConcurrentPartsPerTransfer, partCount);
-      if (partSize > options.maxBufferedBytes ||
-          partSize * workerCount > options.maxBufferedBytes) {
+      final stagedBytes = source is EncryptedTransferSource ? source.length : 0;
+      final mutableBytes = options.maxBufferedBytes - stagedBytes;
+      if (mutableBytes < partSize) {
         throw S3TransferCapacityException(
-          'multipart part buffers exceed the configured byte budget',
+          'multipart staging leaves no configured part-buffer capacity',
+        );
+      }
+      final workerCount = min(
+        options.maxConcurrentPartsPerTransfer,
+        min(partCount, mutableBytes ~/ partSize),
+      );
+      if (workerCount < 1) {
+        throw S3TransferCapacityException(
+          'multipart worker budget is unavailable',
         );
       }
 
@@ -522,7 +606,7 @@ final class S3TransferClient {
         direction: TransferDirection.upload,
         objectId: completion.objectId,
         bytesTransferred: totalSize,
-        encrypted: false,
+        encrypted: encrypted,
         etag: completion.etag,
         versionId: completion.versionId,
       );
@@ -643,6 +727,7 @@ final class S3TransferClient {
             attempt >= options.retryPolicy.maxAttempts) {
           rethrow;
         }
+
         permit.release();
         handle._recordRetry();
         handle._emitState(TransferState.retrying);
@@ -658,6 +743,26 @@ final class S3TransferClient {
       }
     }
     throw StateError('retry loop exhausted unexpectedly');
+  }
+
+  Future<TransferSource> _encryptedSource(
+    TransferSource source,
+    TransferEncryptionAuthorization? authorization,
+  ) async {
+    if (authorization == null ||
+        authorization.algorithm == TransferEncryptionAlgorithm.none) {
+      return source;
+    }
+    return EncryptedTransferSource.stage(
+      source,
+      EncryptionOptions(
+        key: authorization.key,
+        contextId: authorization.contextId,
+        chunkSize: authorization.chunkSize,
+        knownLength: source.length == null ? null : BigInt.from(source.length!),
+      ),
+      maximumBytes: options.maxBufferedBytes,
+    );
   }
 
   bool _isRetryable(S3TransferTransportException error) {

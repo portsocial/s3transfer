@@ -65,6 +65,49 @@ void main() {
       expect(destination.isCommitted, isTrue);
     });
 
+    test('decrypts downloaded encrypted bytes before commit', () async {
+      final plaintext = Uint8List.fromList([1, 2, 3, 4, 5]);
+      final key = Uint8List.fromList(List<int>.generate(32, (index) => index));
+      final context = Uint8List.fromList(
+        List<int>.generate(16, (index) => 16 + index),
+      );
+      final ciphertext = await encryptBytes(
+        plaintext,
+        EncryptionOptions(
+          key: key,
+          contextId: context,
+          chunkSize: 4,
+          knownLength: BigInt.from(plaintext.length),
+        ),
+      );
+      final server = await _ClientServer.start(download: ciphertext);
+      addTearDown(server.close);
+      final client = S3TransferClient(
+        transport: DartHttpTransferTransport(
+          policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+        ),
+      );
+      addTearDown(client.close);
+      final destination = TransferDestination.memory();
+
+      final result = await client
+          .download(
+            authorization: _request(server.url, TransferHttpMethod.get),
+            destination: destination,
+            objectId: 'encrypted-download',
+            encryption: TransferEncryptionAuthorization(
+              algorithm: TransferEncryptionAlgorithm.aes256Gcm,
+              key: key,
+              contextId: context,
+              chunkSize: 4,
+            ),
+          )
+          .result;
+
+      expect(destination.bytes, plaintext);
+      expect(result.encrypted, isTrue);
+    });
+
     test(
       'aborts the destination and exposes typed transport failure',
       () async {

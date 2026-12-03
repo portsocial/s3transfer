@@ -38,18 +38,21 @@ final class UploadInitialization {
     this.partSize,
     this.maximumPartCount,
     this.initialParts = const [],
+    this.encryption,
   });
 
   factory UploadInitialization.single({
     required String transferId,
     required String objectId,
     required PresignedTransferRequest request,
+    TransferEncryptionAuthorization? encryption,
   }) {
     return UploadInitialization._(
       strategy: TransferUploadStrategy.singlePut,
       transferId: transferId,
       objectId: objectId,
       singleRequest: request,
+      encryption: encryption,
     );
   }
 
@@ -60,6 +63,7 @@ final class UploadInitialization {
     required int partSize,
     required int maximumPartCount,
     required List<PresignedUploadPart> initialParts,
+    TransferEncryptionAuthorization? encryption,
   }) {
     return UploadInitialization._(
       strategy: TransferUploadStrategy.multipart,
@@ -69,6 +73,7 @@ final class UploadInitialization {
       partSize: partSize,
       maximumPartCount: maximumPartCount,
       initialParts: List.unmodifiable(initialParts),
+      encryption: encryption,
     );
   }
 
@@ -80,6 +85,22 @@ final class UploadInitialization {
   final int? partSize;
   final int? maximumPartCount;
   final List<PresignedUploadPart> initialParts;
+  final TransferEncryptionAuthorization? encryption;
+}
+
+@immutable
+final class TransferEncryptionAuthorization {
+  const TransferEncryptionAuthorization({
+    required this.algorithm,
+    required this.key,
+    required this.contextId,
+    required this.chunkSize,
+  });
+
+  final TransferEncryptionAlgorithm algorithm;
+  final List<int> key;
+  final List<int> contextId;
+  final int chunkSize;
 }
 
 @immutable

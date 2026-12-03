@@ -27,7 +27,7 @@ void main() {
             maxConcurrentPartsPerTransfer: 2,
             maxConcurrentTransfers: 1,
             maxConcurrentRequests: 4,
-            maxBufferedBytes: 10 * 1024 * 1024,
+            maxBufferedBytes: 12 * 1024 * 1024,
           ),
         );
         addTearDown(client.close);
@@ -63,6 +63,60 @@ void main() {
         expect(maximumActiveParts, 2);
       },
     );
+
+    test('encrypts multipart content and remains decryptable', () async {
+      final server = await _MultipartServer.start();
+      addTearDown(server.close);
+      final key = Uint8List.fromList(List<int>.generate(32, (index) => index));
+      final context = Uint8List.fromList(
+        List<int>.generate(16, (index) => 16 + index),
+      );
+      final provider = FakeAuthorizationProvider(server.url)
+        ..encryption = TransferEncryptionAuthorization(
+          algorithm: TransferEncryptionAlgorithm.aes256Gcm,
+          key: key,
+          contextId: context,
+          chunkSize: 64 * 1024,
+        );
+      final client = S3TransferClient(
+        transport: DartHttpTransferTransport(
+          policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+        ),
+        authorizationProvider: provider,
+        options: const TransferOptions(
+          multipartThreshold: 0,
+          preferredPartSize: 5 * 1024 * 1024,
+          maxConcurrentPartsPerTransfer: 2,
+          maxConcurrentTransfers: 1,
+          maxConcurrentRequests: 4,
+          maxBufferedBytes: 12 * 1024 * 1024,
+        ),
+      );
+      addTearDown(client.close);
+      final plaintext = Uint8List.fromList(
+        List<int>.generate(6 * 1024 * 1024, (index) => index % 251),
+      );
+
+      final result = await client
+          .upload(
+            source: TransferSource.bytes(plaintext),
+            objectId: 'encrypted-multipart',
+            encryption: TransferEncryptionAlgorithm.aes256Gcm,
+          )
+          .result;
+      final ciphertext = Uint8List.fromList(
+        server.uploaded.expand((part) => part).toList(),
+      );
+      final decrypted = await decryptBytes(
+        ciphertext,
+        key: key,
+        expectedContextId: context,
+        maxPlaintextBytes: BigInt.from(plaintext.length),
+      );
+
+      expect(decrypted, plaintext);
+      expect(result.encrypted, isTrue);
+    });
 
     test('aborts multipart state on part failure', () async {
       final server = await _MultipartServer.start(failPart: 2);
@@ -158,6 +212,76 @@ void main() {
       );
       expect(provider.aborted, isTrue);
       expect(server.uploaded, isEmpty);
+    });
+
+    test('aborts when AES intent lacks encryption authorization', () async {
+      final server = await _MultipartServer.start();
+      addTearDown(server.close);
+      final provider = FakeAuthorizationProvider(server.url);
+      final client = S3TransferClient(
+        transport: DartHttpTransferTransport(
+          policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+        ),
+        authorizationProvider: provider,
+        options: const TransferOptions(
+          multipartThreshold: 0,
+          preferredPartSize: 5 * 1024 * 1024,
+          maxConcurrentPartsPerTransfer: 1,
+          maxConcurrentTransfers: 1,
+          maxConcurrentRequests: 2,
+          maxBufferedBytes: 6 * 1024 * 1024,
+        ),
+      );
+      addTearDown(client.close);
+      final handle = client.upload(
+        source: TransferSource.bytes(Uint8List(5 * 1024 * 1024)),
+        objectId: 'missing-encryption',
+        encryption: TransferEncryptionAlgorithm.aes256Gcm,
+      );
+
+      await expectLater(
+        handle.result,
+        throwsA(isA<S3TransferAuthorizationException>()),
+      );
+      expect(provider.aborted, isTrue);
+    });
+
+    test('aborts when encrypted staging exceeds the byte budget', () async {
+      final server = await _MultipartServer.start();
+      addTearDown(server.close);
+      final provider = FakeAuthorizationProvider(server.url)
+        ..encryption = TransferEncryptionAuthorization(
+          algorithm: TransferEncryptionAlgorithm.aes256Gcm,
+          key: Uint8List(32),
+          contextId: Uint8List(16),
+          chunkSize: 64 * 1024,
+        );
+      final client = S3TransferClient(
+        transport: DartHttpTransferTransport(
+          policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+        ),
+        authorizationProvider: provider,
+        options: const TransferOptions(
+          multipartThreshold: 0,
+          preferredPartSize: 5 * 1024 * 1024,
+          maxConcurrentPartsPerTransfer: 1,
+          maxConcurrentTransfers: 1,
+          maxConcurrentRequests: 2,
+          maxBufferedBytes: 5 * 1024 * 1024,
+        ),
+      );
+      addTearDown(client.close);
+      final handle = client.upload(
+        source: TransferSource.bytes(Uint8List(5 * 1024 * 1024)),
+        objectId: 'staging-budget',
+        encryption: TransferEncryptionAlgorithm.aes256Gcm,
+      );
+
+      await expectLater(
+        handle.result,
+        throwsA(isA<S3TransferCapacityException>()),
+      );
+      expect(provider.aborted, isTrue);
     });
 
     test('abort cleanup failure overrides cancellation as failed', () async {
@@ -357,6 +481,7 @@ final class FakeAuthorizationProvider implements TransferAuthorizationProvider {
   Completer<void>? completionGate;
   bool failCompletionAfterGate = false;
   int partSize = 5 * 1024 * 1024;
+  TransferEncryptionAuthorization? encryption;
   int requestedPart = 0;
 
   @override
@@ -371,6 +496,7 @@ final class FakeAuthorizationProvider implements TransferAuthorizationProvider {
       partSize: partSize,
       maximumPartCount: 1000,
       initialParts: [_part(1), if (partCount > 1) _part(2)],
+      encryption: encryption,
     );
   }
 
