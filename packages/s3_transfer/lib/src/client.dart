@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:math';
 
 import 'authorization.dart';
@@ -39,69 +38,77 @@ final class S3TransferClient {
     required TransferSource source,
     PresignedTransferRequest? authorization,
     required String objectId,
+    TransferPriority priority = TransferPriority.normal,
     String? contentType,
     TransferEncryptionAlgorithm encryption = TransferEncryptionAlgorithm.none,
-    TransferPriority priority = TransferPriority.normal,
   }) {
     _ensureOpen();
     late final DirectTransferHandle handle;
-    handle = DirectTransferHandle(_newTransferId(), () async {
-      final permit = await _transferPermits.acquire(handle.cancellationToken);
-      try {
-        if (authorization != null) {
-          return await _uploadSingle(handle, source, authorization, objectId);
-        }
-        final provider = authorizationProvider;
-        if (provider == null) {
-          throw const S3TransferConfigurationException(
-            'upload requires a presigned request or authorization provider',
-          );
-        }
-        if (source.length == null && !source.isReplayable) {
-          throw const S3TransferConfigurationException(
-            'unknown-length one-shot uploads cannot be retried safely',
-          );
-        }
-        final initialization = await _providerRequest(
+    handle = DirectTransferHandle(
+      _newTransferId(),
+      priority,
+      source.isReplayable,
+      () async {
+        final permit = await _transferPermits.acquire(
           handle.cancellationToken,
-          () => provider.initializeUpload(
-            UploadAuthorizationRequest(
-              clientTransferId: handle.transferId,
-              objectId: objectId,
-              size: source.length,
-              contentType: contentType,
-              encryption: encryption,
-              preferredPartSize: options.preferredPartSize,
-              maximumPartCount: 10000,
-            ),
-          ),
+          priority: priority,
         );
-        switch (initialization.strategy) {
-          case TransferUploadStrategy.singlePut:
-            final request = initialization.singleRequest;
-            if (request == null) {
-              throw const S3TransferAuthorizationException(
-                'single upload authorization has no request',
+        try {
+          if (authorization != null) {
+            return await _uploadSingle(handle, source, authorization, objectId);
+          }
+          final provider = authorizationProvider;
+          if (provider == null) {
+            throw const S3TransferConfigurationException(
+              'upload requires a presigned request or authorization provider',
+            );
+          }
+          if (source.length == null && !source.isReplayable) {
+            throw const S3TransferConfigurationException(
+              'unknown-length one-shot uploads cannot be retried safely',
+            );
+          }
+          final initialization = await _providerRequest(
+            handle,
+            () => provider.initializeUpload(
+              UploadAuthorizationRequest(
+                clientTransferId: handle.transferId,
+                objectId: objectId,
+                size: source.length,
+                contentType: contentType,
+                encryption: encryption,
+                preferredPartSize: options.preferredPartSize,
+                maximumPartCount: 10000,
+              ),
+            ),
+          );
+          switch (initialization.strategy) {
+            case TransferUploadStrategy.singlePut:
+              final request = initialization.singleRequest;
+              if (request == null) {
+                throw const S3TransferAuthorizationException(
+                  'single upload authorization has no request',
+                );
+              }
+              return await _uploadSingle(
+                handle,
+                source,
+                request,
+                initialization.objectId,
               );
-            }
-            return await _uploadSingle(
-              handle,
-              source,
-              request,
-              initialization.objectId,
-            );
-          case TransferUploadStrategy.multipart:
-            return await _uploadMultipart(
-              handle,
-              provider,
-              source,
-              initialization,
-            );
+            case TransferUploadStrategy.multipart:
+              return await _uploadMultipart(
+                handle,
+                provider,
+                source,
+                initialization,
+              );
+          }
+        } finally {
+          permit.release();
         }
-      } finally {
-        permit.release();
-      }
-    });
+      },
+    );
     handle.start();
     _trackHandle(handle);
     return handle;
@@ -111,33 +118,33 @@ final class S3TransferClient {
     required PresignedTransferRequest authorization,
     required TransferDestination destination,
     required String objectId,
+    TransferPriority priority = TransferPriority.normal,
   }) {
     _ensureOpen();
     late final DirectTransferHandle handle;
-    handle = DirectTransferHandle(_newTransferId(), () async {
+    handle = DirectTransferHandle(_newTransferId(), priority, true, () async {
       final transferPermit = await _transferPermits.acquire(
         handle.cancellationToken,
+        priority: priority,
       );
       try {
-        final requestPermit = await _requestPermits.acquire(
-          handle.cancellationToken,
+        int? totalBytes;
+        var received = 0;
+        final permitted = await _getWithRetry(
+          handle,
+          authorization,
+          onProgress: (bytes) {
+            handle._emitProgress(
+              TransferProgress(
+                processedBytes: received,
+                networkBytes: bytes,
+                totalBytes: totalBytes,
+              ),
+            );
+          },
         );
         try {
-          int? totalBytes;
-          var received = 0;
-          final response = await transport.get(
-            authorization,
-            onProgress: (bytes) {
-              handle._emitProgress(
-                TransferProgress(
-                  processedBytes: received,
-                  networkBytes: bytes,
-                  totalBytes: totalBytes,
-                ),
-              );
-            },
-            cancellationToken: handle.cancellationToken,
-          );
+          final response = permitted.response;
           totalBytes = response.contentLength;
           TransferSink? sink;
           try {
@@ -215,7 +222,7 @@ final class S3TransferClient {
             etag: response.headers['etag'],
           );
         } finally {
-          requestPermit.release();
+          permitted.permit.release();
         }
       } finally {
         transferPermit.release();
@@ -261,36 +268,30 @@ final class S3TransferClient {
     PresignedTransferRequest authorization,
     String objectId,
   ) async {
-    var networkBytes = 0;
-    final permit = await _requestPermits.acquire(handle.cancellationToken);
-    late final TransferPutResponse response;
-    try {
-      response = await transport.put(
-        authorization,
-        source,
-        onProgress: (bytes) {
-          networkBytes = bytes;
-          handle._emitProgress(
-            TransferProgress(
-              processedBytes: bytes,
-              networkBytes: bytes,
-              totalBytes: source.length,
-            ),
-          );
-        },
-        cancellationToken: handle.cancellationToken,
-      );
-    } finally {
-      permit.release();
-    }
+    final response = await _putWithRetry(
+      handle,
+      authorization,
+      source,
+      onProgress: (bytes) {
+        handle._emitProgress(
+          TransferProgress(
+            processedBytes: min(bytes, source.length ?? bytes),
+            networkBytes: bytes,
+            totalBytes: source.length,
+            retryCount: handle.retryCount,
+          ),
+        );
+      },
+    );
     handle._beginCommit();
-    final total = source.length ?? networkBytes;
+    final total = source.length ?? response.networkBytes;
     handle._emitProgress(
       TransferProgress(
         processedBytes: total,
         networkBytes: response.networkBytes,
         committedBytes: total,
         totalBytes: source.length,
+        retryCount: handle.retryCount,
       ),
     );
     return TransferResult(
@@ -369,7 +370,7 @@ final class S3TransferClient {
         final end = min(offset + 1000, missing.length);
         final batch = missing.sublist(offset, end);
         final signed = await _providerRequest(
-          handle.cancellationToken,
+          handle,
           () => provider.presignParts(
             PresignPartsRequest(
               transferId: initialization.transferId,
@@ -435,42 +436,35 @@ final class S3TransferClient {
           }
           try {
             activeParts++;
-            final requestPermit = await _requestPermits.acquire(
-              handle.cancellationToken,
+            final response = await _putWithRetry(
+              handle,
+              PresignedTransferRequest(
+                url: authorization.request.url,
+                method: authorization.request.method,
+                expiresAt: authorization.request.expiresAt,
+                headers: authorization.request.headers,
+                contentLength: partLength,
+              ),
+              source,
+              start: partOffset,
+              length: partLength,
+              onProgress: (bytes) {
+                networkByPart[resultIndex] = bytes;
+                handle._emitProgress(
+                  TransferProgress(
+                    processedBytes: committedBytes,
+                    networkBytes: networkByPart.fold(0, (sum, value) {
+                      return sum + value;
+                    }),
+                    committedBytes: committedBytes,
+                    totalBytes: totalSize,
+                    activePartCount: activeParts,
+                    retryCount: handle.retryCount,
+                  ),
+                );
+              },
             );
-            late final TransferPutResponse response;
-            try {
-              response = await transport.put(
-                PresignedTransferRequest(
-                  url: authorization.request.url,
-                  method: authorization.request.method,
-                  expiresAt: authorization.request.expiresAt,
-                  headers: authorization.request.headers,
-                  contentLength: partLength,
-                ),
-                source,
-                start: partOffset,
-                length: partLength,
-                onProgress: (bytes) {
-                  networkByPart[resultIndex] = bytes;
-                  handle._emitProgress(
-                    TransferProgress(
-                      processedBytes: committedBytes,
-                      networkBytes: networkByPart.fold(0, (sum, value) {
-                        return sum + value;
-                      }),
-                      committedBytes: committedBytes,
-                      totalBytes: totalSize,
-                      activePartCount: activeParts,
-                    ),
-                  );
-                },
-                cancellationToken: handle.cancellationToken,
-              );
-            } finally {
-              requestPermit.release();
-            }
-            if (response.networkBytes != partLength) {
+            if (response.successfulBytes != partLength) {
               throw const S3TransferTransportException(
                 'uploaded part byte count did not match the source range',
               );
@@ -486,7 +480,7 @@ final class S3TransferClient {
               etag: etag,
               size: partLength,
             );
-            networkByPart[resultIndex] = partLength;
+            networkByPart[resultIndex] = response.networkBytes;
             committedBytes += partLength;
           } catch (error) {
             firstError ??= error;
@@ -520,6 +514,7 @@ final class S3TransferClient {
           networkBytes: networkByPart.fold(0, (sum, value) => sum + value),
           committedBytes: totalSize,
           totalBytes: totalSize,
+          retryCount: handle.retryCount,
         ),
       );
       return TransferResult(
@@ -536,11 +531,14 @@ final class S3TransferClient {
         rethrow;
       }
       try {
-        await provider.abortMultipart(
-          AbortMultipartRequest(
-            transferId: initialization.transferId,
-            objectId: initialization.objectId,
-            uploadId: uploadId,
+        await _providerCleanupRequest(
+          handle,
+          () => provider.abortMultipart(
+            AbortMultipartRequest(
+              transferId: initialization.transferId,
+              objectId: initialization.objectId,
+              uploadId: uploadId,
+            ),
           ),
         );
       } catch (cleanupError) {
@@ -553,6 +551,173 @@ final class S3TransferClient {
         throw const S3TransferCancelledException();
       }
       rethrow;
+    }
+  }
+
+  Future<TransferPutResponse> _putWithRetry(
+    DirectTransferHandle handle,
+    PresignedTransferRequest authorization,
+    TransferSource source, {
+    int start = 0,
+    int? length,
+    TransferByteCallback? onProgress,
+  }) async {
+    var networkBytes = 0;
+    for (
+      var attempt = 1;
+      attempt <= options.retryPolicy.maxAttempts;
+      attempt++
+    ) {
+      var attemptBytes = 0;
+      final permit = await _requestPermits.acquire(
+        handle.cancellationToken,
+        priority: handle.priority,
+      );
+      try {
+        final response = await transport.put(
+          authorization,
+          source,
+          start: start,
+          length: length,
+          onProgress: (bytes) {
+            attemptBytes = bytes;
+            onProgress?.call(networkBytes + bytes);
+          },
+          cancellationToken: handle.cancellationToken,
+        );
+        networkBytes += response.networkBytes;
+        return TransferPutResponse(
+          statusCode: response.statusCode,
+          networkBytes: networkBytes,
+          successfulBytes: response.successfulBytes,
+          headers: response.headers,
+          etag: response.etag,
+        );
+      } on S3TransferTransportException catch (error) {
+        networkBytes += attemptBytes;
+        final canRetry =
+            _isRetryable(error) &&
+            attempt < options.retryPolicy.maxAttempts &&
+            source.isReplayable;
+        if (!canRetry) {
+          rethrow;
+        }
+        permit.release();
+        handle._recordRetry();
+        handle._emitState(TransferState.retrying);
+        final delay = error.retryAfter ?? options.retryPolicy.delayFor(attempt);
+        await _waitForRetry(handle, delay);
+        handle._emitState(TransferState.transferring);
+      } finally {
+        permit.release();
+      }
+    }
+    throw StateError('retry loop exhausted unexpectedly');
+  }
+
+  Future<_PermittedGetResponse> _getWithRetry(
+    DirectTransferHandle handle,
+    PresignedTransferRequest authorization, {
+    TransferByteCallback? onProgress,
+  }) async {
+    for (
+      var attempt = 1;
+      attempt <= options.retryPolicy.maxAttempts;
+      attempt++
+    ) {
+      final permit = await _requestPermits.acquire(
+        handle.cancellationToken,
+        priority: handle.priority,
+      );
+      var ownershipTransferred = false;
+      try {
+        final response = await transport.get(
+          authorization,
+          onProgress: onProgress,
+          cancellationToken: handle.cancellationToken,
+        );
+        ownershipTransferred = true;
+        return _PermittedGetResponse(response, permit);
+      } on S3TransferTransportException catch (error) {
+        if (!_isRetryable(error) ||
+            attempt >= options.retryPolicy.maxAttempts) {
+          rethrow;
+        }
+        permit.release();
+        handle._recordRetry();
+        handle._emitState(TransferState.retrying);
+        await _waitForRetry(
+          handle,
+          error.retryAfter ?? options.retryPolicy.delayFor(attempt),
+        );
+        handle._emitState(TransferState.transferring);
+      } finally {
+        if (!ownershipTransferred) {
+          permit.release();
+        }
+      }
+    }
+    throw StateError('retry loop exhausted unexpectedly');
+  }
+
+  bool _isRetryable(S3TransferTransportException error) {
+    final status = error.statusCode;
+    return status == 408 || status == 429 || (status != null && status >= 500);
+  }
+
+  Future<void> _waitForRetry(
+    DirectTransferHandle handle,
+    Duration delay,
+  ) async {
+    final completer = Completer<void>();
+    final timer = Timer(delay, () {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    late final void Function() cancel;
+    cancel = () {
+      timer.cancel();
+      if (!completer.isCompleted) {
+        completer.completeError(const S3TransferCancelledException());
+      }
+    };
+    handle.cancellationToken.addListener(cancel);
+    try {
+      await completer.future;
+    } finally {
+      timer.cancel();
+      handle.cancellationToken.removeListener(cancel);
+    }
+  }
+
+  Future<T> _providerRequest<T>(
+    DirectTransferHandle handle,
+    Future<T> Function() operation,
+  ) async {
+    final permit = await _requestPermits.acquire(
+      handle.cancellationToken,
+      priority: handle.priority,
+    );
+    try {
+      return await operation();
+    } finally {
+      permit.release();
+    }
+  }
+
+  Future<T> _providerCleanupRequest<T>(
+    DirectTransferHandle handle,
+    Future<T> Function() operation,
+  ) async {
+    final permit = await _requestPermits.acquire(
+      null,
+      priority: handle.priority,
+    );
+    try {
+      return await operation();
+    } finally {
+      permit.release();
     }
   }
 
@@ -587,46 +752,48 @@ final class S3TransferClient {
     authorizations[partNumber] = authorization;
   }
 
-  Future<T> _providerRequest<T>(
-    TransferCancellationToken token,
-    Future<T> Function() operation,
-  ) async {
-    final permit = await _requestPermits.acquire(token);
-    try {
-      return await operation();
-    } finally {
-      permit.release();
-    }
-  }
-
   Future<MultipartCompletion> _completeWithCancellation(
     DirectTransferHandle handle,
     TransferAuthorizationProvider provider,
     MultipartCompleteRequest request,
   ) async {
     handle.cancellationToken.throwIfCancelled();
-    final operation = _providerRequest(
+    final permit = await _requestPermits.acquire(
       handle.cancellationToken,
-      () => provider.completeMultipart(request),
+      priority: handle.priority,
     );
+    late final Future<MultipartCompletion> operation;
+    try {
+      operation = provider.completeMultipart(request);
+    } catch (_) {
+      permit.release();
+      rethrow;
+    }
     final completion = Completer<MultipartCompletion?>();
+    var cancellationRequested = false;
     late final void Function() cancelListener;
     cancelListener = () {
-      if (!completion.isCompleted) {
-        completion.complete(null);
-      }
+      cancellationRequested = true;
     };
     handle.cancellationToken.addListener(cancelListener);
     unawaited(
       operation.then<void>(
         (value) {
+          permit.release();
           if (!completion.isCompleted) {
+            handle._beginCommittedResult();
             completion.complete(value);
           }
         },
         onError: (Object error, StackTrace stackTrace) {
+          permit.release();
           if (!completion.isCompleted) {
-            completion.completeError(error, stackTrace);
+            completion.completeError(
+              cancellationRequested
+                  ? const S3TransferCancelledException()
+                  : error,
+              stackTrace,
+            );
           }
         },
       ),
@@ -636,7 +803,6 @@ final class S3TransferClient {
       if (result == null) {
         throw const S3TransferCancelledException();
       }
-      handle._beginCommittedResult();
       return result;
     } finally {
       handle.cancellationToken.removeListener(cancelListener);
@@ -644,38 +810,58 @@ final class S3TransferClient {
   }
 }
 
+final class _PermittedGetResponse {
+  const _PermittedGetResponse(this.response, this.permit);
+
+  final TransferGetResponse response;
+  final _SemaphorePermit permit;
+}
+
 final class _Semaphore {
   _Semaphore(this._capacity);
 
   final int _capacity;
   late int _available = _capacity;
-  final Queue<_SemaphoreWaiter> _waiters = Queue<_SemaphoreWaiter>();
+  final List<_SemaphoreWaiter> _waiters = <_SemaphoreWaiter>[];
 
-  Future<_SemaphorePermit> acquire(TransferCancellationToken token) async {
-    token.throwIfCancelled();
+  Future<_SemaphorePermit> acquire(
+    TransferCancellationToken? token, {
+    TransferPriority priority = TransferPriority.normal,
+  }) async {
+    token?.throwIfCancelled();
     if (_available > 0 && _waiters.isEmpty) {
       _available--;
       return _SemaphorePermit(this);
     }
-    final waiter = _SemaphoreWaiter();
+    final waiter = _SemaphoreWaiter(priority);
     void cancel() {
       if (waiter.completer.isCompleted) {
         return;
       }
       _waiters.remove(waiter);
-      token.removeListener(cancel);
+      token?.removeListener(cancel);
       waiter.completer.completeError(const S3TransferCancelledException());
     }
 
-    waiter.removeCancellation = () => token.removeListener(cancel);
-    token.addListener(cancel);
+    waiter.removeCancellation = () => token?.removeListener(cancel);
+    if (token != null) {
+      token.addListener(cancel);
+    }
     _waiters.add(waiter);
     return waiter.completer.future;
   }
 
   void _release() {
     while (_waiters.isNotEmpty) {
-      final waiter = _waiters.removeFirst();
+      var selected = 0;
+      for (var index = 1; index < _waiters.length; index++) {
+        final currentScore = _priorityScore(_waiters[index]);
+        final selectedScore = _priorityScore(_waiters[selected]);
+        if (currentScore > selectedScore) {
+          selected = index;
+        }
+      }
+      final waiter = _waiters.removeAt(selected);
       if (waiter.completer.isCompleted) {
         continue;
       }
@@ -688,8 +874,18 @@ final class _Semaphore {
 }
 
 final class _SemaphoreWaiter {
+  _SemaphoreWaiter(this.priority) : enqueuedAt = DateTime.now();
+
+  final TransferPriority priority;
+  final DateTime enqueuedAt;
   final Completer<_SemaphorePermit> completer = Completer<_SemaphorePermit>();
   late final void Function() removeCancellation;
+}
+
+int _priorityScore(_SemaphoreWaiter waiter) {
+  final waitedIntervals =
+      DateTime.now().difference(waiter.enqueuedAt).inSeconds ~/ 5;
+  return min(2, waiter.priority.index + waitedIntervals);
 }
 
 final class _SemaphorePermit {
@@ -708,13 +904,22 @@ final class _SemaphorePermit {
 }
 
 final class DirectTransferHandle implements TransferHandle {
-  DirectTransferHandle(this.transferId, this._operation);
+  DirectTransferHandle(
+    this.transferId,
+    this.priority,
+    this.supportsPause,
+    this._operation,
+  );
 
   @override
   final String transferId;
+  final TransferPriority priority;
+  final bool supportsPause;
 
   final Future<TransferResult> Function() _operation;
-  final TransferCancellationToken cancellationToken =
+  final TransferCancellationToken _terminalCancellationToken =
+      TransferCancellationToken();
+  TransferCancellationToken _attemptCancellationToken =
       TransferCancellationToken();
   final StreamController<TransferState> _states =
       StreamController<TransferState>.broadcast();
@@ -727,6 +932,11 @@ final class DirectTransferHandle implements TransferHandle {
 
   TransferState _state = TransferState.queued;
   bool _commitStarted = false;
+  int _retryCount = 0;
+  bool _pauseRequested = false;
+  Completer<void>? _resume;
+
+  TransferCancellationToken get cancellationToken => _attemptCancellationToken;
 
   @override
   TransferState get state => _state;
@@ -743,23 +953,63 @@ final class DirectTransferHandle implements TransferHandle {
   @override
   Future<TransferResult> get result => _result.future;
   Future<void> get settled => _settled.future;
+  int get retryCount => _retryCount;
 
   void start() {
     scheduleMicrotask(() async {
-      if (cancellationToken.isCancelled) {
-        _fail(const S3TransferCancelledException());
-        _settled.complete();
-        return;
-      }
-      _emitState(TransferState.preparing);
       try {
-        _emitState(TransferState.transferring);
-        final result = await _operation();
-        cancellationToken.throwIfCancelled();
-        _emitState(TransferState.completed);
-        _result.complete(result);
-      } on S3TransferCancelledException catch (error, stackTrace) {
-        _fail(error, stackTrace);
+        var firstAttempt = true;
+        while (true) {
+          if (_terminalCancellationToken.isCancelled) {
+            _fail(const S3TransferCancelledException());
+            return;
+          }
+          _emitState(
+            firstAttempt ? TransferState.preparing : TransferState.queued,
+          );
+          if (_pauseRequested) {
+            await _waitForResume();
+          }
+          _emitState(TransferState.transferring);
+          final operationToken = cancellationToken;
+          try {
+            final result = await _operation();
+            if (_terminalCancellationToken.isCancelled && !_commitStarted) {
+              throw const S3TransferCancelledException();
+            }
+            _emitState(TransferState.completed);
+            _result.complete(result);
+            return;
+          } on S3TransferCancelledException catch (error, stackTrace) {
+            if (_terminalCancellationToken.isCancelled) {
+              _fail(error, stackTrace);
+              return;
+            }
+            if (_pauseRequested) {
+              await _waitForResume();
+              firstAttempt = false;
+              continue;
+            }
+            if (!identical(operationToken, cancellationToken)) {
+              firstAttempt = false;
+              continue;
+            }
+            _fail(error, stackTrace);
+            return;
+          } catch (error, stackTrace) {
+            if (!identical(operationToken, cancellationToken)) {
+              firstAttempt = false;
+              continue;
+            }
+            if (_pauseRequested) {
+              await _waitForResume();
+              firstAttempt = false;
+              continue;
+            }
+            _fail(error, stackTrace);
+            return;
+          }
+        }
       } catch (error, stackTrace) {
         _fail(error, stackTrace);
       } finally {
@@ -777,12 +1027,32 @@ final class DirectTransferHandle implements TransferHandle {
 
   @override
   Future<void> pause() async {
-    throw UnsupportedError('pause requires the multipart scheduler');
+    if (!supportsPause) {
+      throw UnsupportedError('one-shot sources cannot be paused and resumed');
+    }
+    if (_commitStarted ||
+        _state == TransferState.completed ||
+        _state == TransferState.cancelled ||
+        _state == TransferState.failed) {
+      return;
+    }
+    _pauseRequested = true;
+    _resume ??= Completer<void>();
+    _emitState(TransferState.pausing);
+    _attemptCancellationToken.cancel();
   }
 
   @override
   Future<void> resume() async {
-    throw UnsupportedError('resume requires the multipart scheduler');
+    if (!_pauseRequested) {
+      return;
+    }
+    _pauseRequested = false;
+    if (_attemptCancellationToken.isCancelled) {
+      _attemptCancellationToken = TransferCancellationToken();
+    }
+    _resume?.complete();
+    _resume = null;
   }
 
   @override
@@ -796,7 +1066,9 @@ final class DirectTransferHandle implements TransferHandle {
       return;
     }
     _emitState(TransferState.cancelling);
-    cancellationToken.cancel();
+    _terminalCancellationToken.cancel();
+    _attemptCancellationToken.cancel();
+    _resume?.complete();
   }
 
   void _emitProgress(TransferProgress value) {
@@ -823,7 +1095,7 @@ final class DirectTransferHandle implements TransferHandle {
       _result.completeError(error, stackTrace);
       return;
     }
-    if (cancellationToken.isCancelled ||
+    if (_terminalCancellationToken.isCancelled ||
         error is S3TransferCancelledException) {
       _emitState(TransferState.cancelled);
       _result.completeError(error, stackTrace);
@@ -845,12 +1117,27 @@ final class DirectTransferHandle implements TransferHandle {
   }
 
   void _beginCommit() {
-    cancellationToken.throwIfCancelled();
+    _terminalCancellationToken.throwIfCancelled();
+    _attemptCancellationToken.throwIfCancelled();
     _commitStarted = true;
   }
 
   void _beginCommittedResult() {
     _commitStarted = true;
+  }
+
+  void _recordRetry() {
+    _retryCount++;
+  }
+
+  Future<void> _waitForResume() async {
+    _resume ??= Completer<void>();
+    _emitState(TransferState.paused);
+    await _resume!.future;
+    if (_terminalCancellationToken.isCancelled) {
+      throw const S3TransferCancelledException();
+    }
+    _attemptCancellationToken = TransferCancellationToken();
   }
 }
 

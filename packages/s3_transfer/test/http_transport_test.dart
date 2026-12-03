@@ -261,6 +261,34 @@ void main() {
       }
     });
 
+    test('parses standard Retry-After HTTP dates', () async {
+      final retryAt = DateTime.now().toUtc().add(const Duration(seconds: 2));
+      final server = await _TestServer.start(
+        statusCode: HttpStatus.tooManyRequests,
+        retryAfter: _httpDate(retryAt),
+      );
+      addTearDown(server.close);
+      final transport = DartHttpTransferTransport(
+        policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+      );
+      addTearDown(transport.close);
+
+      try {
+        await transport.get(
+          PresignedTransferRequest(
+            url: '${server.url}/retry-date',
+            method: TransferHttpMethod.get,
+            expiresAt: DateTime.now().add(const Duration(minutes: 1)),
+          ),
+        );
+        fail('transport accepted 429');
+      } on S3TransferTransportException catch (error) {
+        expect(error.retryAfter, isNotNull);
+        expect(error.retryAfter!.inMilliseconds, greaterThan(0));
+        expect(error.retryAfter!.inSeconds, lessThanOrEqualTo(3));
+      }
+    });
+
     test('source preflight failures are sanitized', () async {
       final transport = DartHttpTransferTransport(
         policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
@@ -324,6 +352,8 @@ final class _TestServer {
     this._redirectTarget,
     this._getBody,
     this._getDelay,
+    this._statusCode,
+    this._retryAfter,
   ) {
     unawaited(_serve());
   }
@@ -332,15 +362,26 @@ final class _TestServer {
     String? redirectTarget,
     List<int>? getBody,
     Duration? getDelay,
+    int statusCode = HttpStatus.ok,
+    String? retryAfter,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    return _TestServer(server, redirectTarget, getBody, getDelay);
+    return _TestServer(
+      server,
+      redirectTarget,
+      getBody,
+      getDelay,
+      statusCode,
+      retryAfter,
+    );
   }
 
   final HttpServer server;
   final String? _redirectTarget;
   final List<int>? _getBody;
   final Duration? _getDelay;
+  final int _statusCode;
+  final String? _retryAfter;
   final List<_ReceivedRequest> requests = [];
 
   String get url => 'http://${server.address.address}:${server.port}';
@@ -372,6 +413,10 @@ final class _TestServer {
           ),
         );
         request.response.headers.set('etag', '"etag"');
+        request.response.statusCode = _statusCode;
+        if (_retryAfter != null) {
+          request.response.headers.set('Retry-After', _retryAfter);
+        }
         if (_getBody != null && request.method == 'GET') {
           await request.response.flush();
           if (_getDelay != null) {
@@ -389,6 +434,29 @@ final class _TestServer {
       // The client may abort while the server is reading or writing.
     }
   }
+}
+
+String _httpDate(DateTime value) {
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final utc = value.toUtc();
+  String two(int number) => number.toString().padLeft(2, '0');
+  return '${weekdays[utc.weekday - 1]}, ${two(utc.day)} '
+      '${months[utc.month - 1]} ${utc.year} ${two(utc.hour)}:'
+      '${two(utc.minute)}:${two(utc.second)} GMT';
 }
 
 final class _ReceivedRequest {

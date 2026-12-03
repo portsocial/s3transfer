@@ -177,7 +177,7 @@ void main() {
           preferredPartSize: 5 * 1024 * 1024,
           maxConcurrentPartsPerTransfer: 2,
           maxConcurrentTransfers: 1,
-          maxConcurrentRequests: 2,
+          maxConcurrentRequests: 1,
           maxBufferedBytes: 10 * 1024 * 1024,
         ),
       );
@@ -237,6 +237,43 @@ void main() {
       final server = await _MultipartServer.start();
       addTearDown(server.close);
       final provider = FakeAuthorizationProvider(server.url)
+        ..completionGate = Completer<void>()
+        ..failCompletionAfterGate = true;
+      final client = S3TransferClient(
+        transport: DartHttpTransferTransport(
+          policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+        ),
+        authorizationProvider: provider,
+        options: const TransferOptions(
+          multipartThreshold: 0,
+          preferredPartSize: 5 * 1024 * 1024,
+          maxConcurrentPartsPerTransfer: 2,
+          maxConcurrentTransfers: 1,
+          maxConcurrentRequests: 1,
+          maxBufferedBytes: 10 * 1024 * 1024,
+        ),
+      );
+      addTearDown(client.close);
+      final handle = client.upload(
+        source: TransferSource.bytes(Uint8List(10 * 1024 * 1024)),
+        objectId: 'pending-completion',
+      );
+      await provider.completionStarted.future;
+      await handle.cancel();
+      provider.completionGate!.complete();
+
+      await expectLater(
+        handle.result,
+        throwsA(isA<S3TransferCancelledException>()),
+      );
+      expect(provider.aborted, isTrue);
+      expect(handle.state, TransferState.cancelled);
+    });
+
+    test('provider completion success wins the commit race', () async {
+      final server = await _MultipartServer.start();
+      addTearDown(server.close);
+      final provider = FakeAuthorizationProvider(server.url)
         ..completionGate = Completer<void>();
       final client = S3TransferClient(
         transport: DartHttpTransferTransport(
@@ -248,25 +285,23 @@ void main() {
           preferredPartSize: 5 * 1024 * 1024,
           maxConcurrentPartsPerTransfer: 2,
           maxConcurrentTransfers: 1,
-          maxConcurrentRequests: 2,
+          maxConcurrentRequests: 1,
           maxBufferedBytes: 10 * 1024 * 1024,
         ),
       );
       addTearDown(client.close);
       final handle = client.upload(
         source: TransferSource.bytes(Uint8List(10 * 1024 * 1024)),
-        objectId: 'pending-completion',
+        objectId: 'committed-during-cancel',
       );
       await provider.completionStarted.future;
       await handle.cancel();
-
-      await expectLater(
-        handle.result,
-        throwsA(isA<S3TransferCancelledException>()),
-      );
-      expect(provider.aborted, isTrue);
-      expect(handle.state, TransferState.cancelled);
       provider.completionGate!.complete();
+
+      final result = await handle.result;
+      expect(result.objectId, 'committed-during-cancel');
+      expect(provider.aborted, isFalse);
+      expect(handle.state, TransferState.completed);
     });
 
     test('enforces aggregate transfer concurrency', () async {
@@ -320,6 +355,7 @@ final class FakeAuthorizationProvider implements TransferAuthorizationProvider {
   bool abortThrows = false;
   final Completer<void> completionStarted = Completer<void>();
   Completer<void>? completionGate;
+  bool failCompletionAfterGate = false;
   int partSize = 5 * 1024 * 1024;
   int requestedPart = 0;
 
@@ -361,6 +397,9 @@ final class FakeAuthorizationProvider implements TransferAuthorizationProvider {
       completionStarted.complete();
     }
     await completionGate?.future;
+    if (failCompletionAfterGate) {
+      throw const S3TransferConfigurationException('completion did not commit');
+    }
     completed = request;
     return MultipartCompletion(
       objectId: request.objectId,

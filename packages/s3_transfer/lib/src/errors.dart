@@ -45,9 +45,11 @@ final class S3TransferTransportException extends S3TransferException {
     super.cause,
     super.stackTrace,
     this.statusCode,
+    this.retryAfter,
   }) : super._('transport_error', message: message);
 
   final int? statusCode;
+  final Duration? retryAfter;
 }
 
 final class S3TransferSourceException extends S3TransferException {

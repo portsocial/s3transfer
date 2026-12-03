@@ -15,12 +15,14 @@ final class TransferPutResponse {
   const TransferPutResponse({
     required this.statusCode,
     required this.networkBytes,
+    required this.successfulBytes,
     required this.headers,
     this.etag,
   });
 
   final int statusCode;
   final int networkBytes;
+  final int successfulBytes;
   final Map<String, String> headers;
   final String? etag;
 }
@@ -133,10 +135,11 @@ final class DartHttpTransferTransport implements TransferTransport {
       final statusCode = response.statusCode;
       final headers = Map<String, String>.from(response.headers);
       await response.stream.drain<void>();
-      _requireSuccess(statusCode);
+      _requireSuccess(statusCode, headers);
       return TransferPutResponse(
         statusCode: statusCode,
         networkBytes: networkBytes,
+        successfulBytes: networkBytes,
         headers: headers,
         etag: headers['etag'],
       );
@@ -168,7 +171,7 @@ final class DartHttpTransferTransport implements TransferTransport {
       final response = await _client.send(outgoing).timeout(requestTimeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await _trackProgress(response.stream, null, deadline).drain<void>();
-        _requireSuccess(response.statusCode);
+        _requireSuccess(response.statusCode, response.headers);
       }
       return TransferGetResponse(
         statusCode: response.statusCode,
@@ -308,13 +311,66 @@ final class DartHttpTransferTransport implements TransferTransport {
     }
   }
 
-  void _requireSuccess(int statusCode) {
+  void _requireSuccess(int statusCode, Map<String, String> headers) {
     if (statusCode >= 200 && statusCode < 300) {
       return;
     }
     throw S3TransferTransportException(
       'presigned request returned HTTP $statusCode',
       statusCode: statusCode,
+      retryAfter: _parseRetryAfter(headers['retry-after']),
+    );
+  }
+
+  Duration? _parseRetryAfter(String? value) {
+    if (value == null) {
+      return null;
+    }
+    final seconds = int.tryParse(value);
+    if (seconds != null) {
+      return Duration(seconds: seconds < 0 ? 0 : seconds);
+    }
+    final date = _parseHttpDate(value);
+    if (date == null) {
+      return null;
+    }
+    final remaining = date.difference(DateTime.now());
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  DateTime? _parseHttpDate(String value) {
+    final match = RegExp(
+      r'^[A-Za-z]{3}, (\d{2}) ([A-Za-z]{3}) (\d{4}) '
+      r'(\d{2}):(\d{2}):(\d{2}) GMT$',
+    ).firstMatch(value);
+    if (match == null) {
+      return DateTime.tryParse(value);
+    }
+    const months = <String, int>{
+      'Jan': 1,
+      'Feb': 2,
+      'Mar': 3,
+      'Apr': 4,
+      'May': 5,
+      'Jun': 6,
+      'Jul': 7,
+      'Aug': 8,
+      'Sep': 9,
+      'Oct': 10,
+      'Nov': 11,
+      'Dec': 12,
+    };
+    final month = months[match.group(2)];
+    if (month == null) {
+      return null;
+    }
+    return DateTime.utc(
+      int.parse(match.group(3)!),
+      month,
+      int.parse(match.group(1)!),
+      int.parse(match.group(4)!),
+      int.parse(match.group(5)!),
+      int.parse(match.group(6)!),
     );
   }
 

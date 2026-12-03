@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 enum TransferDirection { upload, download }
@@ -95,6 +97,7 @@ final class TransferOptions {
     this.maxConcurrentRequests = 8,
     this.maxBufferedBytes = 128 * 1024 * 1024,
     this.progressInterval = const Duration(milliseconds: 100),
+    this.retryPolicy = const RetryPolicy(),
   }) : assert(multipartThreshold >= 0),
        assert(preferredPartSize > 0),
        assert(maxConcurrentPartsPerTransfer > 0),
@@ -109,4 +112,36 @@ final class TransferOptions {
   final int maxConcurrentRequests;
   final int maxBufferedBytes;
   final Duration progressInterval;
+  final RetryPolicy retryPolicy;
+}
+
+@immutable
+final class RetryPolicy {
+  const RetryPolicy({
+    this.maxAttempts = 3,
+    this.baseDelay = const Duration(milliseconds: 200),
+    this.maxDelay = const Duration(seconds: 5),
+    this.jitterRatio = 0.2,
+  }) : assert(maxAttempts > 0),
+       assert(jitterRatio >= 0 && jitterRatio <= 1);
+
+  final int maxAttempts;
+  final Duration baseDelay;
+  final Duration maxDelay;
+  final double jitterRatio;
+
+  Duration delayFor(int attempt, {Random? random}) {
+    var milliseconds = baseDelay.inMilliseconds * (1 << (attempt - 1));
+    if (milliseconds > maxDelay.inMilliseconds) {
+      milliseconds = maxDelay.inMilliseconds;
+    }
+    final randomizer = random ?? Random();
+    final jitter =
+        (randomizer.nextDouble() * 2 - 1) * jitterRatio * milliseconds;
+    return Duration(
+      milliseconds: (milliseconds + jitter)
+          .clamp(0, maxDelay.inMilliseconds)
+          .round(),
+    );
+  }
 }
