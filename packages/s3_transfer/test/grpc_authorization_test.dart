@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:fixnum/fixnum.dart';
 import 'package:grpc/grpc.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:s3_transfer/src/generated/s3transfer/v1/transfer.pbgrpc.dart'
     as pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart';
@@ -7,6 +11,99 @@ import 'package:s3_transfer/s3_transfer.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('gRPC single PUT', () {
+    late FakeTransferRpc rpc;
+    late S3TransferClient client;
+    late int putCount;
+    late int putStatus;
+
+    setUp(() {
+      rpc = FakeTransferRpc()
+        ..initializeResponse = pb.InitializeTransferResponse(
+          transferId: 'server-transfer',
+          objectId: 'object',
+          strategy: pb.TransferStrategy.TRANSFER_STRATEGY_SINGLE_PUT,
+          singlePut: pb.SinglePutAuthorization(
+            request: _signedRequest('/object'),
+          ),
+        );
+      putCount = 0;
+      putStatus = 200;
+      client = S3TransferClient(
+        authorizationProvider: GrpcTransferAuthorizationProvider(rpc: rpc),
+        transport: DartHttpTransferTransport(
+          client: MockClient((request) async {
+            expect(request.method, 'PUT');
+            expect(rpc.completeRequest, isNull);
+            putCount++;
+            return http.Response('', putStatus);
+          }),
+        ),
+      );
+      addTearDown(client.close);
+    });
+
+    TransferHandle upload() =>
+        client.upload(source: TransferSource.bytes([1]), objectId: 'object');
+
+    test(
+      'waits for completion using the server transfer ID and no parts',
+      () async {
+        final completionStarted = Completer<void>();
+        final releaseCompletion = Completer<void>();
+        rpc.beforeCompletion = () {
+          completionStarted.complete();
+          return releaseCompletion.future;
+        };
+
+        final handle = upload();
+        try {
+          await Future.any<void>([
+            completionStarted.future,
+            handle.result.then<void>((_) {}),
+          ]);
+          expect(handle.state, TransferState.finalizing);
+          expect(rpc.completeRequest?.transferId, 'server-transfer');
+          expect(rpc.completeRequest?.parts, isEmpty);
+        } finally {
+          releaseCompletion.complete();
+        }
+
+        await handle.result;
+        expect(handle.state, TransferState.completed);
+        expect(putCount, 1);
+      },
+    );
+
+    test('skips completion when the PUT fails', () async {
+      putStatus = 403;
+
+      await expectLater(
+        upload().result,
+        throwsA(isA<S3TransferTransportException>()),
+      );
+      expect(rpc.completeRequest, isNull);
+      expect(putCount, 1);
+    });
+
+    test(
+      'fails the transfer without repeating the PUT when completion fails',
+      () async {
+        rpc.beforeCompletion = () async {
+          throw GrpcError.unavailable('completion unavailable');
+        };
+
+        final handle = upload();
+        await expectLater(
+          handle.result,
+          throwsA(isA<S3TransferAuthorizationException>()),
+        );
+        expect(handle.state, TransferState.failed);
+        expect(putCount, 1);
+      },
+    );
+  });
+
   test('maps multipart authorization and encryption from protobuf', () async {
     final rpc = FakeTransferRpc()
       ..initializeResponse = pb.InitializeTransferResponse(
@@ -239,6 +336,7 @@ class FakeTransferRpc implements TransferServiceRpc {
   pb.PresignPartsResponse? presignResponse;
   pb.ListPartsResponse? listResponse;
   pb.CompleteTransferResponse? completeResponse;
+  Future<void> Function()? beforeCompletion;
   Object? initializeError;
   pb.AuthorizeDownloadResponse? downloadResponse;
   pb.InitializeTransferRequest? initializeRequest;
@@ -269,6 +367,10 @@ class FakeTransferRpc implements TransferServiceRpc {
     pb.CompleteTransferRequest request,
   ) async {
     completeRequest = request;
+    final beforeCompletion = this.beforeCompletion;
+    if (beforeCompletion != null) {
+      await beforeCompletion();
+    }
     return completeResponse ?? pb.CompleteTransferResponse();
   }
 

@@ -175,7 +175,8 @@ final class GrpcTransferAuthorizationProvider
       final encryption = response.hasEncryption()
           ? _mapEncryption(response.encryption)
           : null;
-      if (response.transferId.isEmpty || response.objectId.isEmpty) {
+      final transferId = response.transferId;
+      if (transferId.isEmpty || response.objectId.isEmpty) {
         throw const S3TransferAuthorizationException(
           'authorization service returned an invalid transfer identity',
         );
@@ -184,19 +185,24 @@ final class GrpcTransferAuthorizationProvider
         pb.TransferStrategy.TRANSFER_STRATEGY_SINGLE_PUT
             when response.hasSinglePut() =>
           UploadInitialization.single(
-            transferId: response.transferId,
+            transferId: transferId,
             objectId: response.objectId,
             request: _mapSignedRequest(
               response.singlePut.request,
               expectedMethod: TransferHttpMethod.put,
             ),
             encryption: encryption,
+            completeSinglePut: () => _guard(() async {
+              await _rpc.completeTransfer(
+                pb.CompleteTransferRequest(transferId: transferId),
+              );
+            }),
           ),
         pb.TransferStrategy.TRANSFER_STRATEGY_MULTIPART
             when response.hasMultipart() &&
                 response.multipart.uploadId.isNotEmpty =>
           UploadInitialization.multipart(
-            transferId: response.transferId,
+            transferId: transferId,
             objectId: response.objectId,
             uploadId: response.multipart.uploadId,
             partSize: _safeInt(response.multipart.partSize, 'part size'),

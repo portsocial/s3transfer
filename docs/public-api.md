@@ -150,6 +150,10 @@ method, opaque URL and required headers, expiry, upload/part limits, and optiona
 encryption parameters/key. Keys are `List<int>` data only as long as their use
 requires, are never logged, and are not persisted by the library.
 
+Providers that require backend finalization after a single PUT can supply
+`completeSinglePut` in `UploadInitialization.single`. The client awaits it
+after a successful PUT and before reporting the transfer complete.
+
 `GrpcTransferAuthorizationProvider.native` owns a native gRPC channel.
 `GrpcTransferAuthorizationProvider.web` owns a browser gRPC-Web channel.
 Both map the same protobuf RPCs into the backend-neutral provider interface,

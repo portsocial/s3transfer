@@ -34,7 +34,7 @@ func main() {
 		InitialPartBatch:    4,
 		DefaultPartSize:     16 * 1024 * 1024,
 		MaximumObjectSize:   32 * 1024 * 1024,
-		MaximumPartCount:    1000,
+		MaximumPartCount:    10_000,
 	})
 	if err != nil {
 		panic(err)

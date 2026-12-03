@@ -39,6 +39,7 @@ final class UploadInitialization {
     this.maximumPartCount,
     this.initialParts = const [],
     this.encryption,
+    this.completeSinglePut,
   });
 
   factory UploadInitialization.single({
@@ -46,6 +47,7 @@ final class UploadInitialization {
     required String objectId,
     required PresignedTransferRequest request,
     TransferEncryptionAuthorization? encryption,
+    Future<void> Function()? completeSinglePut,
   }) {
     return UploadInitialization._(
       strategy: TransferUploadStrategy.singlePut,
@@ -53,6 +55,7 @@ final class UploadInitialization {
       objectId: objectId,
       singleRequest: request,
       encryption: encryption,
+      completeSinglePut: completeSinglePut,
     );
   }
 
@@ -86,6 +89,9 @@ final class UploadInitialization {
   final int? maximumPartCount;
   final List<PresignedUploadPart> initialParts;
   final TransferEncryptionAuthorization? encryption;
+
+  /// Finalizes a backend-managed single PUT after storage accepts the upload.
+  final Future<void> Function()? completeSinglePut;
 }
 
 @immutable

@@ -145,6 +145,7 @@ final class S3TransferClient {
                 request,
                 initialization.objectId,
                 encrypted: encrypted,
+                completeSinglePut: initialization.completeSinglePut,
               );
             case TransferUploadStrategy.multipart:
               return await _uploadMultipart(
@@ -379,6 +380,7 @@ final class S3TransferClient {
     PresignedTransferRequest authorization,
     String objectId, {
     bool encrypted = false,
+    Future<void> Function()? completeSinglePut,
   }) async {
     final response = await _putWithRetry(
       handle,
@@ -396,6 +398,10 @@ final class S3TransferClient {
       },
     );
     handle._beginCommit();
+    if (completeSinglePut != null) {
+      handle._emitState(TransferState.finalizing);
+      await _providerRequest(handle, completeSinglePut);
+    }
     final total = source.length ?? response.networkBytes;
     handle._emitProgress(
       TransferProgress(

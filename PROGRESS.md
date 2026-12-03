@@ -90,3 +90,10 @@ The mise skill passed frontmatter validation, and `git diff --check` passed. Ver
 - [x] Added `mise run ci:act` and documented it alongside the manual commands. The task runs all five jobs, reports failure if any job fails, and cleans up its temporary action cache.
 - [x] `mise tasks validate` passed. A stub confirmed all five invocations, their Docker options, continued execution after a failed job, and cache cleanup on success, failure, and Ctrl-C.
 - [x] `mise run ci:act` exited successfully after all five jobs passed in an isolated Linux Docker checkout with a prewarmed mise tool cache.
+
+## Dart single PUT completion
+
+- [x] Confirmed that the Dart client reports an encrypted single PUT as complete without calling the required gRPC completion operation. A download then receives ciphertext without decryption metadata.
+- [x] Added the Dart-to-Go round-trip regression test and observed it fail because the destination received ciphertext.
+- [x] Added the optional single-PUT completion callback. The encrypted Dart-to-Go round trip passes after the client awaits completion.
+- [x] Verified 68 Dart VM tests, Dart analysis, Chrome tests compiled to JavaScript and Wasm, Go tests and vet, and encrypted gRPC round trips against RustFS and LocalStack.
