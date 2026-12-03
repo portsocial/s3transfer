@@ -72,3 +72,21 @@ The mise skill passed frontmatter validation, and `git diff --check` passed. Ver
 - [x] Inventoried both workflows and checked the latest stable upstream releases and their migration notes. Both workflows use hosted Ubuntu runners and provide no action inputs.
 - [x] Set Checkout to `v7.0.1`, mise-action to `v5.5.0`, and setup-chrome to `v2.2.0` wherever used. The former Chrome `v2` tag resolves to the same commit.
 - [x] Verified all 11 action references against the expected versions and confirmed the workflow diffs contain only version changes. `actionlint` v1.7.12 and `git diff --check` passed. Hosted workflow runs have not been verified.
+
+## CI fixes from local `act` runs
+
+- [x] Reproduced the workflow failures with `act` 0.2.99. The shared unit task needed Dart dependencies, the browser runner needed Chrome libraries and a root-container launch option, and the Android runner needed an SDK. Setting the Testcontainers host to loopback passed both provider suites on the Linux host network.
+- [x] Added `dart pub get` to the shared Dart analysis task so verification also works in a clean checkout.
+- [x] Configured CI to install Chrome libraries, use the action's Chrome executable, and select the sandbox preset only in root `act` jobs. Added pinned Android SDK setup and documented Linux `act` commands and cache options.
+- [x] `actionlint`, `git diff --check`, and the documented host-networked `act` integration job passed. The integration run exercised both RustFS and LocalStack.
+- [x] The isolated browser job passed both Chrome test suites and both Flutter web builds.
+- [x] The isolated Android job installed the pinned SDK packages and built `app-debug.apk`.
+- [x] The isolated `verify` job passed, including generated-code checks. The release dry run exposed a cold Go build timeout in the Dart gRPC test. Shared verification now runs the Go suite before the Dart suite to warm the fixture's dependencies.
+- [x] The `publish` retry passed the native gRPC test with empty Go caches, then completed both publication dry runs.
+- [x] The final `verify` rerun passed formatting, analysis, unit tests, protobuf generation verification, and Pigeon verification with empty Go caches. All four CI jobs and the release dry run passed under `act` on Linux.
+
+## Local `act` mise task
+
+- [x] Added `mise run ci:act` and documented it alongside the manual commands. The task runs all five jobs, reports failure if any job fails, and cleans up its temporary action cache.
+- [x] `mise tasks validate` passed. A stub confirmed all five invocations, their Docker options, continued execution after a failed job, and cache cleanup on success, failure, and Ctrl-C.
+- [x] `mise run ci:act` exited successfully after all five jobs passed in an isolated Linux Docker checkout with a prewarmed mise tool cache.

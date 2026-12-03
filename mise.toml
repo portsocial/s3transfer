@@ -53,7 +53,7 @@ buf format --diff --exit-code
 """
 
 [tasks."analyze:dart"]
-run = "cd packages/s3_transfer && dart analyze"
+run = "cd packages/s3_transfer && dart pub get && dart analyze"
 
 [tasks."analyze:flutter"]
 run = "cd packages/s3_transfer_flutter && flutter analyze"
@@ -96,7 +96,30 @@ run = """
 mise run proto:lint
 mise run analyze:dart
 mise run analyze:flutter
+# Warm the Go dependencies before the Dart integration test starts its gRPC fixture.
+mise run test:go
 mise run test:dart
 mise run test:flutter
-mise run test:go
 """
+
+[tasks."ci:act"]
+description = "Run the CI jobs and release dry run locally with act"
+run = '''
+#!/usr/bin/env bash
+set -eu
+
+act_cache=$(mktemp -d)
+trap 'rm -rf -- "$act_cache"' EXIT
+act_args=(--action-cache-path "$act_cache" --no-cache-server
+  -P ubuntu-latest=catthehacker/ubuntu:act-latest)
+
+status=0
+act push "${act_args[@]}" -W .github/workflows/ci.yml -j verify || status=1
+act push "${act_args[@]}" -W .github/workflows/ci.yml -j browser \
+  --container-daemon-socket - || status=1
+act push "${act_args[@]}" -W .github/workflows/ci.yml -j android || status=1
+act push "${act_args[@]}" -W .github/workflows/ci.yml -j integration \
+  --network host --env TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1 || status=1
+act workflow_dispatch "${act_args[@]}" -W .github/workflows/release-dry-run.yml -j publish || status=1
+exit "$status"
+'''
