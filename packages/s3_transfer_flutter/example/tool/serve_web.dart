@@ -20,10 +20,9 @@ Future<void> _serve(Directory root, HttpRequest request) async {
     return;
   }
   final relativePath = Uri.decodeComponent(request.uri.path);
-  final filePath =
-      relativePath == '/'
-          ? '${root.path}${Platform.pathSeparator}index.html'
-          : '${root.path}$relativePath';
+  final filePath = relativePath == '/'
+      ? '${root.path}${Platform.pathSeparator}index.html'
+      : '${root.path}$relativePath';
   final file = File(filePath).absolute;
   if (!file.path.startsWith('${root.path}${Platform.pathSeparator}')) {
     request.response.statusCode = HttpStatus.notFound;
