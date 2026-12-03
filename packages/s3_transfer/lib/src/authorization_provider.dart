@@ -210,3 +210,45 @@ abstract interface class TransferAuthorizationProvider {
 
   Future<void> abortMultipart(AbortMultipartRequest request);
 }
+
+@immutable
+final class DownloadAuthorizationRequest {
+  const DownloadAuthorizationRequest({
+    required this.clientTransferId,
+    required this.objectId,
+    this.versionId,
+    this.rangeStart,
+    this.rangeEnd,
+  });
+
+  final String clientTransferId;
+  final String objectId;
+  final String? versionId;
+  final BigInt? rangeStart;
+  final BigInt? rangeEnd;
+}
+
+@immutable
+final class DownloadAuthorization {
+  const DownloadAuthorization({
+    required this.transferId,
+    required this.objectId,
+    required this.request,
+    this.versionId,
+    this.encryption,
+    this.objectSize,
+  });
+
+  final String transferId;
+  final String objectId;
+  final String? versionId;
+  final PresignedTransferRequest request;
+  final TransferEncryptionAuthorization? encryption;
+  final BigInt? objectSize;
+}
+
+abstract interface class TransferDownloadAuthorizationProvider {
+  Future<DownloadAuthorization> authorizeDownload(
+    DownloadAuthorizationRequest request,
+  );
+}

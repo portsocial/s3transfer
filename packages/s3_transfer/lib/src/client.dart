@@ -166,7 +166,7 @@ final class S3TransferClient {
   }
 
   TransferHandle download({
-    required PresignedTransferRequest authorization,
+    PresignedTransferRequest? authorization,
     required TransferDestination destination,
     required String objectId,
     TransferPriority priority = TransferPriority.normal,
@@ -183,9 +183,47 @@ final class S3TransferClient {
         int? totalBytes;
         var received = 0;
         var networkReceived = 0;
+        var resolvedAuthorization = authorization;
+        var resolvedEncryption = encryption;
+        var resolvedObjectId = objectId;
+        var resolvedTransferId = handle.transferId;
+        if (resolvedAuthorization == null) {
+          final provider = authorizationProvider;
+          if (provider is! TransferDownloadAuthorizationProvider) {
+            throw const S3TransferConfigurationException(
+              'download requires a presigned request or download authorization provider',
+            );
+          }
+          final downloadProvider =
+              provider as TransferDownloadAuthorizationProvider;
+          final backendAuthorization = await _providerRequest(
+            handle,
+            () => downloadProvider.authorizeDownload(
+              DownloadAuthorizationRequest(
+                clientTransferId: handle.transferId,
+                objectId: objectId,
+              ),
+            ),
+          );
+          if (encryption != null &&
+              (backendAuthorization.encryption == null ||
+                  !_sameEncryption(
+                    encryption,
+                    backendAuthorization.encryption!,
+                  ))) {
+            throw const S3TransferAuthorizationException(
+              'backend download encryption authorization conflicts with caller intent',
+            );
+          }
+          resolvedAuthorization = backendAuthorization.request;
+          resolvedEncryption = backendAuthorization.encryption;
+          resolvedObjectId = backendAuthorization.objectId;
+          resolvedTransferId = backendAuthorization.transferId;
+        }
+
         final permitted = await _getWithRetry(
           handle,
-          authorization,
+          resolvedAuthorization,
           onProgress: (bytes) {
             networkReceived = bytes;
             handle._emitProgress(
@@ -204,11 +242,11 @@ final class S3TransferClient {
           try {
             sink = await destination.open();
             Stream<List<int>> plaintext = response.body;
-            if (encryption != null) {
+            if (resolvedEncryption != null) {
               plaintext = decryptStream(
                 response.body,
-                key: encryption.key,
-                expectedContextId: encryption.contextId,
+                key: resolvedEncryption.key,
+                expectedContextId: resolvedEncryption.contextId,
                 maxPlaintextBytes:
                     BigInt.from(response.contentLength ?? 0) > BigInt.zero
                     ? BigInt.from(response.contentLength!)
@@ -287,11 +325,11 @@ final class S3TransferClient {
             ),
           );
           return TransferResult(
-            transferId: handle.transferId,
+            transferId: resolvedTransferId,
             direction: TransferDirection.download,
-            objectId: objectId,
+            objectId: resolvedObjectId,
             bytesTransferred: received,
-            encrypted: encryption != null,
+            encrypted: resolvedEncryption != null,
             etag: response.headers['etag'],
           );
         } finally {
@@ -1252,4 +1290,22 @@ String _newTransferId() {
     16,
     (_) => random.nextInt(256),
   ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+}
+
+bool _sameEncryption(
+  TransferEncryptionAuthorization left,
+  TransferEncryptionAuthorization right,
+) {
+  return left.algorithm == right.algorithm &&
+      left.chunkSize == right.chunkSize &&
+      _sameBytes(left.key, right.key) &&
+      _sameBytes(left.contextId, right.contextId);
+}
+
+bool _sameBytes(List<int> left, List<int> right) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) return false;
+  }
+  return true;
 }

@@ -65,6 +65,82 @@ void main() {
       expect(destination.isCommitted, isTrue);
     });
 
+    test(
+      'downloads with backend authorization and adopts its identity',
+      () async {
+        final server = await _ClientServer.start(download: [5, 6, 7, 8]);
+        addTearDown(server.close);
+        final provider = DownloadOnlyProvider(
+          DownloadAuthorization(
+            transferId: 'backend-transfer',
+            objectId: 'backend-object',
+            request: _request(server.url, TransferHttpMethod.get),
+          ),
+        );
+        final client = S3TransferClient(
+          authorizationProvider: provider,
+          transport: DartHttpTransferTransport(
+            policy: const TransferEndpointPolicy(allowInsecureLoopback: true),
+          ),
+        );
+        addTearDown(client.close);
+        final destination = TransferDestination.memory();
+
+        final result = await client
+            .download(destination: destination, objectId: 'caller-object')
+            .result;
+
+        expect(result.transferId, 'backend-transfer');
+        expect(result.objectId, 'backend-object');
+        expect(provider.lastRequest!.objectId, 'caller-object');
+        expect(destination.bytes, [5, 6, 7, 8]);
+      },
+    );
+
+    test('rejects conflicting backend download encryption', () async {
+      final expected = TransferEncryptionAuthorization(
+        algorithm: TransferEncryptionAlgorithm.aes256Gcm,
+        key: List<int>.filled(32, 1),
+        contextId: List<int>.filled(16, 2),
+        chunkSize: 4,
+      );
+      final provider = DownloadOnlyProvider(
+        DownloadAuthorization(
+          transferId: 'backend-transfer',
+          objectId: 'backend-object',
+          request: _request(
+            'https://storage.example.test/object',
+            TransferHttpMethod.get,
+          ),
+          encryption: TransferEncryptionAuthorization(
+            algorithm: expected.algorithm,
+            key: List<int>.filled(32, 9),
+            contextId: expected.contextId,
+            chunkSize: expected.chunkSize,
+          ),
+        ),
+      );
+      final client = S3TransferClient(authorizationProvider: provider);
+      addTearDown(client.close);
+
+      await expectLater(
+        client
+            .download(
+              destination: TransferDestination.memory(),
+              objectId: 'object',
+              encryption: expected,
+            )
+            .result,
+        throwsA(
+          isA<S3TransferAuthorizationException>().having(
+            (error) => error.message,
+            'message',
+            contains('conflicts'),
+          ),
+        ),
+      );
+    });
+
     test('decrypts downloaded encrypted bytes before commit', () async {
       final plaintext = Uint8List.fromList([1, 2, 3, 4, 5]);
       final key = Uint8List.fromList(List<int>.generate(32, (index) => index));
@@ -744,4 +820,44 @@ final class _BlockingSink implements TransferSink {
 
   @override
   Future<void> commit() async {}
+}
+
+final class DownloadOnlyProvider
+    implements
+        TransferAuthorizationProvider,
+        TransferDownloadAuthorizationProvider {
+  DownloadOnlyProvider(this.authorization);
+
+  final DownloadAuthorization authorization;
+  DownloadAuthorizationRequest? lastRequest;
+
+  @override
+  Future<DownloadAuthorization> authorizeDownload(
+    DownloadAuthorizationRequest request,
+  ) async {
+    lastRequest = request;
+    return authorization;
+  }
+
+  @override
+  Future<void> abortMultipart(AbortMultipartRequest request) =>
+      throw UnimplementedError();
+
+  @override
+  Future<MultipartCompletion> completeMultipart(
+    MultipartCompleteRequest request,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<UploadInitialization> initializeUpload(
+    UploadAuthorizationRequest request,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<List<UploadedTransferPart>> listParts(ListPartsRequest request) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<PresignedUploadPart>> presignParts(PresignPartsRequest request) =>
+      throw UnimplementedError();
 }
