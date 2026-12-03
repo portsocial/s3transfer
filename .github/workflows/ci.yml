@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: chrome
+        if: ${{ env.ACT == 'true' }}
         uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
         with:
           install-dependencies: true
@@ -37,7 +38,8 @@ jobs:
       - name: Test JavaScript and WebAssembly in Chrome
         shell: bash
         env:
-          CHROME_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path }}
+          # The hosted runner's packaged Chrome can use Ubuntu's sandbox policy.
+          CHROME_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path || '/usr/bin/google-chrome' }}
         run: |
           test_args=()
           if [[ ${ACT:-} == true && $(id -u) == 0 ]]; then
