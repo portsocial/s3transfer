@@ -168,6 +168,23 @@ void main() {
     );
   });
 
+  test('rejects insecure gRPC endpoints outside loopback', () {
+    expect(
+      () => GrpcTransferAuthorizationProvider.native(
+        host: 'authorization.example.test',
+        port: 50051,
+        secure: false,
+      ),
+      throwsA(isA<S3TransferConfigurationException>()),
+    );
+    expect(
+      () => GrpcTransferAuthorizationProvider.web(
+        endpoint: Uri.parse('http://authorization.example.test'),
+      ),
+      throwsA(isA<S3TransferConfigurationException>()),
+    );
+  });
+
   test('sanitizes gRPC errors', () async {
     final provider = GrpcTransferAuthorizationProvider(
       rpc: FakeTransferRpc()

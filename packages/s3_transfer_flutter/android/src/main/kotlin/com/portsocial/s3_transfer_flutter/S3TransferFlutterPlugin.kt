@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import java.net.URL
 
 /** S3TransferFlutterPlugin */
 class S3TransferFlutterPlugin :
@@ -22,8 +23,25 @@ class S3TransferFlutterPlugin :
         require(request.direction == "upload" || request.direction == "download") {
             "unsupported background transfer direction"
         }
-        require(request.url.startsWith("https://")) {
-            "background transfers require HTTPS"
+        val parsedUrl = URL(request.url)
+        require(parsedUrl.protocol.equals("https", ignoreCase = true) &&
+            parsedUrl.host.isNotBlank() &&
+            parsedUrl.userInfo == null &&
+            parsedUrl.ref == null) {
+            "background transfers require an absolute safe HTTPS URL"
+        }
+        val forbiddenHeaders = setOf(
+            "authorization",
+            "connection",
+            "cookie",
+            "host",
+            "proxy-authorization",
+            "transfer-encoding",
+            "upgrade",
+            "x-amz-security-token",
+        )
+        require(request.headers.keys.none { it.lowercase() in forbiddenHeaders }) {
+            "background transfer headers are unsafe"
         }
         BackgroundTransferRegistry.add(request.transferId, request.contentLength)
         val intent =

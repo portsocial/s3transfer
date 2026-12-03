@@ -150,6 +150,13 @@ method, opaque URL and required headers, expiry, upload/part limits, and optiona
 encryption parameters/key. Keys are `List<int>` data only as long as their use
 requires, are never logged, and are not persisted by the library.
 
+`GrpcTransferAuthorizationProvider.native` owns a native gRPC channel.
+`GrpcTransferAuthorizationProvider.web` owns a browser gRPC-Web channel.
+Both map the same protobuf RPCs into the backend-neutral provider interface,
+validate protocol shapes, copy sensitive key data, sanitize gRPC failures, and
+are explicitly closed by their caller. Browser code does not proxy file bytes
+through the authorization endpoint.
+
 ### `TransferHandle`
 
 Every started transfer exposes:

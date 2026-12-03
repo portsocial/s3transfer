@@ -7,12 +7,12 @@ import kotlinx.coroutines.Job
 
 internal object BackgroundTransferRegistry {
     private data class Entry(
-        var state: String,
+        @Volatile var state: String,
         val bytes: AtomicLong = AtomicLong(),
         val totalBytes: Long?,
-        var etag: String? = null,
-        var errorCode: String? = null,
-        var errorMessage: String? = null,
+        @Volatile var etag: String? = null,
+        @Volatile var errorCode: String? = null,
+        @Volatile var errorMessage: String? = null,
         @Volatile var connection: HttpsURLConnection? = null,
         @Volatile var job: Job? = null,
     )

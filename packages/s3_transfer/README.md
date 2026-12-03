@@ -3,15 +3,34 @@
 Pure Dart support for direct uploads and downloads to S3-compatible storage
 using backend-provided presigned URLs.
 
-The package is designed for Dart CLI/server applications and Flutter, with no
-Flutter dependency. It will provide bounded streaming, single and multipart
-uploads, in-session lifecycle controls, progress, retries, and interoperable
+The package has no Flutter dependency. It provides bounded streaming, direct
+and multipart uploads, direct downloads, pause/resume, priority scheduling,
+progress, retries, browser Blob sources/destinations, and interoperable
 AES-256-GCM encryption.
 
-Status: `0.1.0` development baseline. Public transfer APIs are being implemented
-against the contracts in the repository's `docs/` directory.
+```dart
+final provider = GrpcTransferAuthorizationProvider.native(
+  host: 'authorization.example.com',
+  port: 443,
+);
+final client = S3TransferClient(authorizationProvider: provider);
 
-See the repository README and `docs/public-api.md` for scope and intended usage.
+final result = await client
+    .upload(
+      source: TransferSource.bytes(fileBytes, name: 'example.bin'),
+      objectId: 'orders/42/example.bin',
+      encryption: TransferEncryptionAlgorithm.aes256Gcm,
+    )
+    .result;
+```
+
+Use `GrpcTransferAuthorizationProvider.web` with a gRPC-Web HTTPS endpoint on
+web. A direct presigned request may be supplied to `upload` or `download`
+without a provider. Encrypted uploads always require backend authorization.
+
+See the repository [public API](../../docs/public-api.md) and
+[backend protocol](../../docs/backend-protocol.md) for contracts and security
+boundaries.
 
 ## License
 

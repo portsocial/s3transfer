@@ -23,10 +23,48 @@ from object storage using backend-provided presigned capabilities.
 
 ## Status
 
-Architecture, authorization contracts, protobuf validation, and the
-interoperable encryption-format specification are complete. Package
-implementations, integration runners, generated bindings, and release
-verification are in progress.
+The versioned protocol, Go reference backend, Dart transfer core, encryption
+format, native/gRPC-Web authorization adapters, browser Blob adapters, and
+direct mobile background transfers are implemented. Native gRPC, direct and
+multipart provider integration, JavaScript, WebAssembly, and the Android
+example build have verification coverage. iOS compilation and physical-device
+background behavior require macOS/Xcode and manual device verification.
+
+## Verify
+
+```bash
+mise run verify:unit
+mise run proto:verify
+mise run test:web-js
+mise run test:web-wasm
+mise run build:android
+```
+
+Provider integration tests are opt-in because they start containers:
+
+```bash
+mise run test:integration
+```
+
+## Reference authorization server
+
+The Go command starts native gRPC and gRPC-Web with the same protobuf service:
+
+```bash
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+go run ./go/cmd/s3transfer-server \
+  -bucket transfers \
+  -endpoint https://s3.example.com \
+  -region us-east-1 \
+  -tls-cert server.crt \
+  -tls-key server.key \
+  -web-origin https://app.example.com
+```
+
+The command intentionally uses in-memory transfer/key stores and an allow-all
+application authorizer so it is suitable for controlled reference deployments
+only. Production deployments must provide durable stores and identity/policy
+authorization without collecting client S3 credentials.
 
 ## License
 

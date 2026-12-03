@@ -94,6 +94,11 @@ final class GrpcTransferAuthorizationProvider
     bool secure = true,
     Duration? requestTimeout,
   }) {
+    if (!secure && !_isLoopbackHost(host)) {
+      throw const S3TransferConfigurationException(
+        'insecure native gRPC is limited to loopback hosts',
+      );
+    }
     final connection = createNativeGrpcConnection(
       host: host,
       port: port,
@@ -112,6 +117,12 @@ final class GrpcTransferAuthorizationProvider
     required Uri endpoint,
     Duration? requestTimeout,
   }) {
+    if (endpoint.scheme != 'https' &&
+        (endpoint.scheme != 'http' || !_isLoopbackHost(endpoint.host))) {
+      throw const S3TransferConfigurationException(
+        'gRPC-Web requires HTTPS outside loopback',
+      );
+    }
     final connection = createWebGrpcConnection(endpoint: endpoint);
     return GrpcTransferAuthorizationProvider(
       rpc: GrpcTransferServiceRpc(
@@ -120,6 +131,13 @@ final class GrpcTransferAuthorizationProvider
       ),
       ownedConnection: connection,
     );
+  }
+
+  static bool _isLoopbackHost(String host) {
+    final normalized = host.toLowerCase();
+    return normalized == 'localhost' ||
+        normalized == '127.0.0.1' ||
+        normalized == '::1';
   }
 
   final TransferServiceRpc _rpc;

@@ -200,6 +200,27 @@ Future<BackgroundTransferHandle> _startBackgroundTransfer({
       'background presigned capability has expired',
     );
   }
+  final seenHeaders = <String>{};
+  for (final header in authorization.headers.entries) {
+    final name = header.key.toLowerCase();
+    if (!RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$").hasMatch(header.key) ||
+        header.value.contains(RegExp(r'[\r\n]')) ||
+        const {
+          'authorization',
+          'connection',
+          'cookie',
+          'host',
+          'proxy-authorization',
+          'transfer-encoding',
+          'upgrade',
+          'x-amz-security-token',
+        }.contains(name) ||
+        !seenHeaders.add(name)) {
+      throw const S3TransferConfigurationException(
+        'background presigned headers contain an unsafe field',
+      );
+    }
+  }
   final selectedPlatform = platform ?? S3TransferFlutterPlatform.instance;
   final selectedTransferId = transferId ?? _newBackgroundTransferId();
   try {

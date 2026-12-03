@@ -69,7 +69,16 @@ public class S3TransferFlutterPlugin: NSObject, FlutterPlugin, S3TransferFlutter
     }
     var urlRequest = URLRequest(url: url)
     urlRequest.httpMethod = request.direction == "upload" ? "PUT" : "GET"
+    let forbiddenHeaders: Set<String> = [
+      "authorization", "connection", "cookie", "host", "proxy-authorization",
+      "transfer-encoding", "upgrade", "x-amz-security-token",
+    ]
     for (name, value) in request.headers {
+      if forbiddenHeaders.contains(name.lowercased()) || name.contains("\n") || name.contains("\r")
+        || value.contains("\n") || value.contains("\r")
+      {
+        throw PigeonError(code: "invalid_argument", message: "background transfer headers are unsafe", details: nil)
+      }
       urlRequest.setValue(value, forHTTPHeaderField: name)
     }
     let state = State(
@@ -220,7 +229,12 @@ public class S3TransferFlutterPlugin: NSObject, FlutterPlugin, S3TransferFlutter
     if let error {
       if (error as NSError).code == NSURLErrorCancelled {
         lock.lock()
-        states[transferId]?.state = "cancelled"
+        if let state = states[transferId],
+          state.state != "completed",
+          state.state != "failed"
+        {
+          state.state = "cancelled"
+        }
         lock.unlock()
       } else {
         fail(transferId: transferId, code: "url_session", message: "native background request failed")
