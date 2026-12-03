@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.5.0
       - run: mise run format:check
       - run: mise run verify:unit
       - run: mise run proto:verify
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: browser-actions/setup-chrome@v2
-      - uses: jdx/mise-action@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: browser-actions/setup-chrome@v2.2.0
+      - uses: jdx/mise-action@v5.5.0
       - run: mise run test:web-js
       - run: mise run test:web-wasm
       - run: mise run build:web-js
@@ -40,8 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.5.0
       - run: mise run build:android
 
   integration:
@@ -49,6 +49,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.5.0
       - run: mise run test:integration

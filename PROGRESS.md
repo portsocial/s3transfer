@@ -66,3 +66,9 @@
 The shared directory holds the authoritative skill files. Claude Code, Continue, Roo Code, and Windsurf discovery paths refer to those files. `AGENTS.md` points agents to the shared files for direct reading when they use another discovery convention. Upstream license texts are stored alongside the skills, and the pinned bundles are byte-for-byte identical to their source commits.
 
 The mise skill passed frontmatter validation, and `git diff --check` passed. Verification covered files and discovery paths. Individual agent sessions did not run the skills. No installation work remains.
+
+## GitHub Actions version update
+
+- [x] Inventoried both workflows and checked the latest stable upstream releases and their migration notes. Both workflows use hosted Ubuntu runners and provide no action inputs.
+- [x] Set Checkout to `v7.0.1`, mise-action to `v5.5.0`, and setup-chrome to `v2.2.0` wherever used. The former Chrome `v2` tag resolves to the same commit.
+- [x] Verified all 11 action references against the expected versions and confirmed the workflow diffs contain only version changes. `actionlint` v1.7.12 and `git diff --check` passed. Hosted workflow runs have not been verified.
