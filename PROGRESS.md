@@ -90,8 +90,8 @@ The mise skill passed frontmatter validation, and `git diff --check` passed. Ver
 - [x] Traced the GitHub-hosted Chrome startup failure to the Chrome for Testing binary running outside Ubuntu's packaged Chrome sandbox policy.
 - [x] Selected the runner's packaged Chrome on GitHub and kept the pinned Chrome setup action for local `act` runs.
 - [x] Verified the workflow with `actionlint` and `git diff --check`.
-- [ ] Run the local `act` browser job.
-- [ ] Verify the browser job on a fresh GitHub-hosted run.
+- [x] The local `act` browser job passed both Dart browser suites and both Flutter web builds with the existing Chrome setup and root preset.
+- [x] GitHub Actions run 47159340779 skipped the Chrome setup action and passed both browser test suites and both Flutter web builds.
 
 ## Local `act` mise task
 
