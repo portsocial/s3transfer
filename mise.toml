@@ -2,6 +2,7 @@
 buf = "1.75.0"
 flutter = "3.50.1"
 go = "1.27.4"
+golangci-lint = "2.15.0"
 java = "temurin-21"
 npm = "12.2.3"
 
@@ -64,6 +65,10 @@ run = "cd packages/s3_transfer && dart test"
 [tasks."test:flutter"]
 run = "cd packages/s3_transfer_flutter && flutter test"
 
+[tasks."lint:go"]
+description = "Lint all Go packages"
+run = "golangci-lint run ./..."
+
 [tasks."test:go"]
 run = "go test ./..."
 
@@ -94,6 +99,7 @@ cd ../s3_transfer_flutter && flutter pub publish --dry-run
 [tasks."verify:unit"]
 run = """
 mise run proto:lint
+mise run lint:go
 mise run analyze:dart
 mise run analyze:flutter
 # Warm the Go dependencies before the Dart integration test starts its gRPC fixture.

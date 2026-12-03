@@ -15,6 +15,9 @@
 See `docs/architecture.md` and `docs/backend-protocol.md` before changing public
 contracts.
 
+Run `mise run lint:go` to lint all Go packages. CI runs the same task as part of
+`mise run verify:unit`.
+
 ## Run GitHub Actions locally
 
 On Linux with Docker and `act` installed, run all five jobs from the repository

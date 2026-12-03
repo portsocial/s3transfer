@@ -361,7 +361,11 @@ func performGRPCPart(
 	if err != nil {
 		t.Fatalf("upload part: %v", err)
 	}
-	defer response.Body.Close()
+	defer func() {
+		if err := response.Body.Close(); err != nil {
+			t.Errorf("close upload part response body: %v", err)
+		}
+	}()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		body, _ := io.ReadAll(response.Body)
 		t.Fatalf("upload part status %d: %s", response.StatusCode, body)
@@ -398,7 +402,11 @@ func performGRPCSignedRequest(
 	if err != nil {
 		t.Fatalf("%s: %v", method, err)
 	}
-	defer response.Body.Close()
+	defer func() {
+		if err := response.Body.Close(); err != nil {
+			t.Errorf("close response body: %v", err)
+		}
+	}()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		errorBody, _ := io.ReadAll(response.Body)
 		t.Fatalf("%s status %d: %s", method, response.StatusCode, errorBody)

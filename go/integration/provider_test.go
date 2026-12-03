@@ -100,7 +100,11 @@ func TestStartProviders(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GET provider health: %v", err)
 			}
-			defer response.Body.Close()
+			defer func() {
+				if err := response.Body.Close(); err != nil {
+					t.Errorf("close health response body: %v", err)
+				}
+			}()
 			_, _ = io.Copy(io.Discard, response.Body)
 			if response.StatusCode != http.StatusOK {
 				t.Fatalf("health status = %d, want 200", response.StatusCode)

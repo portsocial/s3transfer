@@ -110,3 +110,10 @@ The mise skill passed frontmatter validation, and `git diff --check` passed. Ver
 
 - [x] Documented shared storage requirements on the three store interfaces and process-local state loss on their in-memory implementations.
 - [x] Verified the comment-only change with `gofmt`, `go test ./...`, `go vet ./...`, and `git diff --check`.
+
+## Go linting
+
+- [x] Pinned golangci-lint 2.15.0 in mise and added the standard linters to `verify:unit`, which CI already runs.
+- [x] Updated five Go integration-test HTTP response-body closes to report errors, as required by `errcheck`.
+- [x] `golangci-lint config verify`, `mise tasks validate`, and `mise run lint:go` passed. The full lint run reported zero issues.
+- [x] Go unit tests and the opt-in provider integration suites for `go/integration`, `go/server`, and `go/signing` passed. The modified Go files pass `gofmt` and `git diff --check`.

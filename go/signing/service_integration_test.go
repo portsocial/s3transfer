@@ -292,7 +292,11 @@ func performSignedPart(
 	if err != nil {
 		t.Fatalf("upload part: %v", err)
 	}
-	defer response.Body.Close()
+	defer func() {
+		if err := response.Body.Close(); err != nil {
+			t.Errorf("close upload part response body: %v", err)
+		}
+	}()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		body, _ := io.ReadAll(response.Body)
 		t.Fatalf("upload part status %d: %s", response.StatusCode, body)
@@ -312,7 +316,11 @@ func performRequest(t *testing.T, request *http.Request) []byte {
 	if err != nil {
 		t.Fatalf("%s %s: %v", request.Method, request.URL.Redacted(), err)
 	}
-	defer response.Body.Close()
+	defer func() {
+		if err := response.Body.Close(); err != nil {
+			t.Errorf("close response body: %v", err)
+		}
+	}()
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		t.Fatalf("read response: %v", err)
